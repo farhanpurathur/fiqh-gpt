@@ -31,7 +31,7 @@ export const listConversations = createServerFn({ method: "GET" })
 
 export const getConversation = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { id: string }) => input)
+  .validator((input: { id: string }) => input)
   .handler(async ({ data, context }) => {
     const [conversation, messages] = await Promise.all([
       context.supabase
@@ -54,7 +54,7 @@ export const getConversation = createServerFn({ method: "GET" })
 
 export const createConversation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { mode: string; school: string; title?: string }) => input)
+  .validator((input: { mode: string; school: string; title?: string }) => input)
   .handler(async ({ data, context }) => {
     const { data: row, error } = await context.supabase
       .from("conversations")
@@ -72,7 +72,7 @@ export const createConversation = createServerFn({ method: "POST" })
 
 export const saveMessages = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (input: {
       conversationId: string;
       messages: { role: "user" | "assistant"; content: string }[];
@@ -101,7 +101,7 @@ export const saveMessages = createServerFn({ method: "POST" })
 
 export const renameConversation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { id: string; title: string }) => input)
+  .validator((input: { id: string; title: string }) => input)
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase
       .from("conversations")
@@ -113,7 +113,7 @@ export const renameConversation = createServerFn({ method: "POST" })
 
 export const deleteConversation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { id: string }) => input)
+  .validator((input: { id: string }) => input)
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase.from("conversations").delete().eq("id", data.id);
     if (error) throw new Error(error.message);

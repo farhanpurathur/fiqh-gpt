@@ -43,7 +43,7 @@ export const getMemoryState = createServerFn({ method: "GET" })
 /** Records the user's consent choice (enable or decline). */
 export const setMemoryConsent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { enabled: boolean }) => input)
+  .validator((input: { enabled: boolean }) => input)
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase
       .from("profiles")
@@ -56,7 +56,7 @@ export const setMemoryConsent = createServerFn({ method: "POST" })
 /** Adds (or updates by label) a single personal fact. */
 export const saveMemoryFact = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (input: { label: string; value: string; category?: string | null }) => ({
       label: String(input.label).trim().slice(0, 80),
       value: String(input.value).trim().slice(0, 500),
@@ -81,7 +81,7 @@ export const saveMemoryFact = createServerFn({ method: "POST" })
 /** Edits the value of an existing personal fact. */
 export const updateMemoryFact = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { id: string; value: string }) => input)
+  .validator((input: { id: string; value: string }) => input)
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase
       .from("personal_memory")
@@ -95,7 +95,7 @@ export const updateMemoryFact = createServerFn({ method: "POST" })
 /** Removes a single personal fact. */
 export const deleteMemoryFact = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { id: string }) => input)
+  .validator((input: { id: string }) => input)
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase
       .from("personal_memory")

@@ -43,7 +43,7 @@ export const listBooks = createServerFn({ method: "GET" })
 /** Uploads a kithab: archives the file, extracts text, and bulk-inserts chunks in parallel. */
 export const uploadBook = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: FormData) => input)
+  .validator((input: FormData) => input)
   .handler(async ({ data, context }) => {
     await assertAdmin(context);
 
@@ -161,7 +161,7 @@ export const uploadBook = createServerFn({ method: "POST" })
  */
 export const indexNextBatch = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { bookId: string; limit?: number }) => input)
+  .validator((input: { bookId: string; limit?: number }) => input)
   .handler(async ({ data, context }) => {
     await assertAdmin(context);
     const limit = Math.min(Math.max(data.limit ?? 200, 1), 250);
@@ -268,7 +268,7 @@ export const indexNextBatch = createServerFn({ method: "POST" })
 
 export const reindexBook = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { bookId: string }) => input)
+  .validator((input: { bookId: string }) => input)
   .handler(async ({ data, context }) => {
     await assertAdmin(context);
     await context.supabase
@@ -284,7 +284,7 @@ export const reindexBook = createServerFn({ method: "POST" })
 
 export const deleteBook = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { bookId: string }) => input)
+  .validator((input: { bookId: string }) => input)
   .handler(async ({ data, context }) => {
     await assertAdmin(context);
     const { data: book } = await context.supabase
@@ -342,7 +342,7 @@ export const getLibraryStats = createServerFn({ method: "GET" })
 
 export const updateZakatSetting = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { key: string; value: number }) => input)
+  .validator((input: { key: string; value: number }) => input)
   .handler(async ({ data, context }) => {
     await assertAdmin(context);
     const { error } = await context.supabase
@@ -363,7 +363,7 @@ export const listAdminEmails = createServerFn({ method: "GET" })
 
 export const addAdminEmail = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { email: string }) => input)
+  .validator((input: { email: string }) => input)
   .handler(async ({ data, context }) => {
     await assertAdmin(context);
     const email = data.email.trim().toLowerCase();
@@ -415,7 +415,7 @@ export const listCouncilRequests = createServerFn({ method: "GET" })
 
 export const updateCouncilRequest = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { id: string; status?: string; reply?: string }) => input)
+  .validator((input: { id: string; status?: string; reply?: string }) => input)
   .handler(async ({ data, context }) => {
     await assertAdmin(context);
     const allowed = ["pending", "in_review", "answered", "closed"];
@@ -444,7 +444,7 @@ export const updateCouncilRequest = createServerFn({ method: "POST" })
 
 export const deleteCouncilRequest = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { id: string }) => input)
+  .validator((input: { id: string }) => input)
   .handler(async ({ data, context }) => {
     await assertAdmin(context);
     const { error } = await context.supabase.from("council_requests").delete().eq("id", data.id);
@@ -578,7 +578,7 @@ export const getApiKeyStatus = createServerFn({ method: "GET" })
 
 export const saveApiKey = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (input: {
       slot: number;
       provider: "openrouter" | "gemini";
@@ -653,7 +653,7 @@ export const saveApiKey = createServerFn({ method: "POST" })
 
 export const clearApiKey = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { slot: number }) => input)
+  .validator((input: { slot: number }) => input)
   .handler(async ({ data, context }) => {
     await assertAdmin(context);
     const slot = Number(data.slot);
@@ -670,7 +670,7 @@ export const clearApiKey = createServerFn({ method: "POST" })
 /** Tests either a specific slot or the active failover chain. */
 export const testApiKey = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { slot?: number } | undefined) => input ?? {})
+  .validator((input: { slot?: number } | undefined) => input ?? {})
   .handler(async ({ data, context }) => {
     await assertAdmin(context);
     const { testAiSlot } = await import("@/lib/ai.server");

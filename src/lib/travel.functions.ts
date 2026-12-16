@@ -68,7 +68,7 @@ function point(input: TravelPoint): TravelPoint {
 
 /** Place suggestions for the departure / arrival boxes. */
 export const searchPlaces = createServerFn({ method: "POST" })
-  .inputValidator((input: { query: string; sessionToken: string }) => ({
+  .validator((input: { query: string; sessionToken: string }) => ({
     query: String(input?.query ?? "").slice(0, 120),
     sessionToken: String(input?.sessionToken ?? "").slice(0, 60),
   }))
@@ -79,7 +79,7 @@ export const searchPlaces = createServerFn({ method: "POST" })
 
 /** Driving distance between the two chosen places. */
 export const computeTrip = createServerFn({ method: "POST" })
-  .inputValidator((input: { origin: TravelPoint; destination: TravelPoint }) => ({
+  .validator((input: { origin: TravelPoint; destination: TravelPoint }) => ({
     origin: point(input.origin),
     destination: point(input.destination),
   }))
@@ -90,7 +90,7 @@ export const computeTrip = createServerFn({ method: "POST" })
 
 /** Turns the device's coordinates into a readable place name. */
 export const locateMe = createServerFn({ method: "POST" })
-  .inputValidator((input: { lat: number; lng: number }) => ({
+  .validator((input: { lat: number; lng: number }) => ({
     lat: Number(input?.lat),
     lng: Number(input?.lng),
   }))
@@ -104,7 +104,7 @@ export const locateMe = createServerFn({ method: "POST" })
 
 /** Reads the start and end out of a shared Google Maps route link. */
 export const readMapsLink = createServerFn({ method: "POST" })
-  .inputValidator((input: { url: string }) => ({ url: String(input?.url ?? "").slice(0, 600) }))
+  .validator((input: { url: string }) => ({ url: String(input?.url ?? "").slice(0, 600) }))
   .handler(async ({ data }) => {
     const { parseMapsLink } = await import("./travel.server");
     if (!/google\.[a-z.]+\/maps|goo\.gl/i.test(data.url)) {

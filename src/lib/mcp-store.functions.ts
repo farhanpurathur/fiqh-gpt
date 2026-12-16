@@ -133,7 +133,7 @@ export const listStoreConnections = createServerFn({ method: "GET" })
 /** Connects (or re-connects) one app for the signed-in user. */
 export const connectStoreApp = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { appId: string; name: string; url: string; token: string }) => {
+  .validator((input: { appId: string; name: string; url: string; token: string }) => {
     if (!input.appId.trim()) throw new Error("Pick an app first.");
     if (!input.url.trim()) throw new Error("Add the app address.");
     return input;
@@ -162,7 +162,7 @@ export const connectStoreApp = createServerFn({ method: "POST" })
 /** Removes one connected app for the signed-in user. */
 export const disconnectStoreApp = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { id: string }) => input)
+  .validator((input: { id: string }) => input)
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase
       .from("mcp_connections")

@@ -40,7 +40,7 @@ const SELECT =
 /** A signed-in user sends a question to the human fatwa council. */
 export const submitCouncilRequest = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (input: {
       name: string;
       email: string;

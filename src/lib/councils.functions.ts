@@ -55,7 +55,7 @@ const SELECT =
 
 /** Curated councils, filtered by scope, madhab and a free-text search. */
 export const searchCouncils = createServerFn({ method: "POST" })
-  .inputValidator(
+  .validator(
     (input: { scope: string; madhab?: string; query?: string; location?: string }) => ({
       scope: String(input?.scope ?? "online"),
       madhab: String(input?.madhab ?? "general"),
@@ -114,7 +114,7 @@ Never invent an organisation. If you are unsure, return fewer items or an empty 
 
 /** A live look-up for councils that are not in the curated list yet. */
 export const searchCouncilsLive = createServerFn({ method: "POST" })
-  .inputValidator((input: { scope: string; madhab?: string; query?: string; location?: string }) => ({
+  .validator((input: { scope: string; madhab?: string; query?: string; location?: string }) => ({
     scope: String(input?.scope ?? "online"),
     madhab: String(input?.madhab ?? "general"),
     query: String(input?.query ?? "").slice(0, 120),
@@ -222,7 +222,7 @@ export type CouncilInput = {
 
 export const saveCouncil = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: CouncilInput) => input)
+  .validator((input: CouncilInput) => input)
   .handler(async ({ data, context }) => {
     await assertAdmin(context as never);
     if (!data.name || data.name.trim().length < 3) throw new Error("Please give the council a name.");
@@ -254,7 +254,7 @@ export const saveCouncil = createServerFn({ method: "POST" })
 
 export const deleteCouncil = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { id: string }) => input)
+  .validator((input: { id: string }) => input)
   .handler(async ({ data, context }) => {
     await assertAdmin(context as never);
     const { error } = await context.supabase.from("councils").delete().eq("id", data.id);

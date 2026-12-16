@@ -110,7 +110,7 @@ export const listFirms = createServerFn({ method: "GET" })
 
 export const createFirm = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (input: {
       name: string;
       businessType: string;
@@ -157,7 +157,7 @@ export const createFirm = createServerFn({ method: "POST" })
 /** One firm with its team, cap table and saved zakat runs. */
 export const getFirm = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { firmId: string }) => input)
+  .validator((input: { firmId: string }) => input)
   .handler(async ({ data, context }) => {
     await assertMember(data.firmId, context.userId);
     const client = await admin();
@@ -182,7 +182,7 @@ export const getFirm = createServerFn({ method: "POST" })
 
 export const inviteMember = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { firmId: string; email: string; role: string }) => input)
+  .validator((input: { firmId: string; email: string; role: string }) => input)
   .handler(async ({ data, context }) => {
     const member = await assertMember(data.firmId, context.userId);
     if (member.role === "reviewer") {
@@ -200,7 +200,7 @@ export const inviteMember = createServerFn({ method: "POST" })
 
 export const removeMember = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { memberId: string }) => input)
+  .validator((input: { memberId: string }) => input)
   .handler(async ({ data, context }) => {
     const client = await admin();
     // Look up the member to find the firm, then check the caller's role.
@@ -223,7 +223,7 @@ export const removeMember = createServerFn({ method: "POST" })
 /** Replaces the cap table in one go. */
 export const saveOwners = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (input: { firmId: string; owners: { name: string; sharePercent: number; notes?: string }[] }) =>
       input,
   )
@@ -252,7 +252,7 @@ export const saveOwners = createServerFn({ method: "POST" })
 
 export const saveZakatRun = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (input: {
       firmId: string;
       label: string;
@@ -295,7 +295,7 @@ export const saveZakatRun = createServerFn({ method: "POST" })
 
 export const deleteZakatRun = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { runId: string }) => input)
+  .validator((input: { runId: string }) => input)
   .handler(async ({ data, context }) => {
     const client = await admin();
     // Look up the run to find the firm, then check membership.
