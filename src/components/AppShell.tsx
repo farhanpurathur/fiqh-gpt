@@ -4,7 +4,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BookOpen,
   Building2,
-  Ghost,
   History,
   LogIn,
   LogOut,
@@ -45,6 +44,7 @@ import { useRealtime } from "@/hooks/useRealtime";
 import { supabase } from "@/integrations/supabase/client";
 import { deleteConversation, listConversations } from "@/lib/chat.functions";
 import { modeLabel } from "@/lib/fiqh-options";
+import { useLanguage } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 type ThemeMode = "system" | "dark" | "light";
@@ -99,6 +99,7 @@ function ConversationList({
   const queryClient = useQueryClient();
   const router = useRouter();
   const navigate = useNavigate();
+  const { t } = useLanguage();
 
   const { data, isLoading } = useQuery({
     queryKey: ["conversations"],
@@ -110,14 +111,10 @@ function ConversationList({
   });
 
   if (isLoading) {
-    return <p className="px-3 py-2 text-xs text-muted-foreground">Loading your chats…</p>;
+    return <p className="px-3 py-2 text-xs text-muted-foreground">{t.loadingChats}</p>;
   }
   if (!data || data.length === 0) {
-    return (
-      <p className="px-3 py-2 text-xs text-muted-foreground">
-        Your saved chats will appear here.
-      </p>
-    );
+    return <p className="px-3 py-2 text-xs text-muted-foreground">{t.noSavedChats}</p>;
   }
 
   return (
@@ -134,7 +131,7 @@ function ConversationList({
             )}
           >
             <span className="mr-1.5 text-[10px] uppercase tracking-wide text-muted-foreground">
-              {modeLabel(c.mode)}
+              {t.modes[c.mode as "fatwa" | "faraid" | "zakat"]?.label ?? modeLabel(c.mode)}
             </span>
             {c.title}
           </Link>
@@ -176,17 +173,14 @@ function SidebarBody({
   const { user } = useAuth();
   const isAdmin = useIsAdmin(user?.id);
   const { mode, change } = useTheme();
+  const { t } = useLanguage();
   const navigate = useNavigate();
 
   return (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
       <div className="flex items-center justify-between gap-2 px-3 py-3.5">
         <Link to="/" onClick={onNavigate} className="flex min-w-0 items-center">
-          {collapsed ? (
-            <BrandMark size={28} />
-          ) : (
-            <BrandLockup subtitle="Fiqh research assistant" />
-          )}
+          {collapsed ? <BrandMark size={28} /> : <BrandLockup subtitle={t.subtitle} />}
         </Link>
         <Button
           variant="ghost"
@@ -210,17 +204,7 @@ function SidebarBody({
               }}
               className="flex w-full items-center gap-2 rounded-lg border border-sidebar-border px-3 py-2 text-sm font-medium transition-colors hover:bg-sidebar-accent"
             >
-              <MessageSquarePlus className="size-4" /> New chat
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onNavigate?.();
-                void navigate({ to: "/", search: { temporary: true, n: Date.now() } });
-              }}
-              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground"
-            >
-              <Ghost className="size-4" /> Temporary chat
+              <MessageSquarePlus className="size-4" /> {t.newChat}
             </button>
             {user ? (
               <>
@@ -229,14 +213,14 @@ function SidebarBody({
                   onClick={onNavigate}
                   className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground"
                 >
-                  <History className="size-4" /> My fatwa cases
+                  <History className="size-4" /> {t.myFatwaCases}
                 </Link>
                 <Link
                   to="/firm"
                   onClick={onNavigate}
                   className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground"
                 >
-                  <Building2 className="size-4" /> Firm workspace
+                  <Building2 className="size-4" /> {t.firmWorkspace}
                 </Link>
               </>
             ) : null}
@@ -246,14 +230,13 @@ function SidebarBody({
             {user ? (
               <>
                 <p className="px-3 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                  Your chats
+                  {t.yourChats}
                 </p>
                 <ConversationList activeId={activeId} onNavigate={onNavigate} />
               </>
             ) : (
               <div className="rounded-xl border border-sidebar-border p-3 text-xs leading-relaxed text-muted-foreground">
-                Sign in to keep your chats. Without an account every chat is temporary and disappears
-                when you leave.
+                {t.signInNotice}
               </div>
             )}
           </div>
@@ -265,7 +248,7 @@ function SidebarBody({
                 onClick={onNavigate}
                 className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-sidebar-accent"
               >
-                <Shield className="size-4" /> Admin & library
+                <Shield className="size-4" /> {t.adminLibrary}
               </Link>
             ) : null}
             <Link
@@ -273,14 +256,14 @@ function SidebarBody({
               onClick={onNavigate}
               className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-sidebar-accent"
             >
-              <BookOpen className="size-4" /> Reference books
+              <BookOpen className="size-4" /> {t.referenceBooks}
             </Link>
             {user ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
-                    aria-label="Settings"
+                    aria-label={t.settings}
                     className="flex items-center justify-center rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
                   >
                     <Settings className="size-4" />
@@ -292,22 +275,24 @@ function SidebarBody({
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onSelect={() => navigate({ to: "/settings" })}>
-                    <User className="size-4" /> Personal data
+                    <User className="size-4" /> {t.personalData}
                   </DropdownMenuItem>
                   <DropdownMenuSub>
                     <DropdownMenuSubTrigger>
-                      <Palette className="size-4" /> Appearance
+                      <Palette className="size-4" /> {t.appearance}
                     </DropdownMenuSubTrigger>
                     <DropdownMenuSubContent className="w-44">
                       <DropdownMenuRadioGroup
                         value={mode}
                         onValueChange={(v) => change(v as ThemeMode)}
                       >
-                        {([
-                          { key: "system", label: "System", Icon: Monitor },
-                          { key: "dark", label: "Dark", Icon: Moon },
-                          { key: "light", label: "Light", Icon: Sun },
-                        ] as const).map(({ key, label, Icon }) => (
+                        {(
+                          [
+                            { key: "system", label: t.system, Icon: Monitor },
+                            { key: "dark", label: t.dark, Icon: Moon },
+                            { key: "light", label: t.light, Icon: Sun },
+                          ] as const
+                        ).map(({ key, label, Icon }) => (
                           <DropdownMenuRadioItem key={key} value={key}>
                             <Icon className="size-4" /> {label}
                           </DropdownMenuRadioItem>
@@ -322,7 +307,7 @@ function SidebarBody({
                       navigate({ to: "/" });
                     }}
                   >
-                    <LogOut className="size-4" /> Sign out
+                    <LogOut className="size-4" /> {t.signOut}
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -332,7 +317,7 @@ function SidebarBody({
                 onClick={onNavigate}
                 className="flex items-center gap-2 rounded-lg bg-sidebar-primary px-3 py-2 text-sm font-medium text-sidebar-primary-foreground transition-opacity hover:opacity-90"
               >
-                <LogIn className="size-4" /> Sign in / create account
+                <LogIn className="size-4" /> {t.signInCreate}
               </Link>
             )}
           </div>
@@ -367,10 +352,7 @@ export function AppShell({
         </SheetTrigger>
         <SheetContent side="left" className="w-[290px] p-0">
           <SheetTitle className="sr-only">Menu</SheetTitle>
-          <SidebarBody
-            activeId={activeConversationId}
-            onNavigate={() => setMobileOpen(false)}
-          />
+          <SidebarBody activeId={activeConversationId} onNavigate={() => setMobileOpen(false)} />
         </SheetContent>
       </Sheet>
 

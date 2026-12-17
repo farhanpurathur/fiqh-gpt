@@ -3,32 +3,36 @@ import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUp,
+  ArrowUpRight,
+  BookOpen,
   Building2,
   Camera,
   Check,
   ChevronDown,
+  Coins,
   Copy,
   Ghost,
   ImagePlus,
   Loader2,
   Mic,
-  ArrowUpRight,
   Plug,
   Plus,
   RotateCcw,
+  Scale,
   Square,
   User,
   Users,
   X,
 } from "lucide-react";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { AnswerMarkdown, parseAnswer, parseOutsideFlag } from "@/components/AnswerMarkdown";
 import { BetaTag, BrandMark } from "@/components/BrandMark";
 import { ClarifyStrip } from "@/components/ClarifyStrip";
 import { CouncilCard } from "@/components/CouncilCard";
+import { LanguageSelect } from "@/components/LanguageSelect";
 import { PhotoFeatureAd } from "@/components/PhotoFeatureAd";
 import { escalationCase, isFatwaEscalation, suggestsReferral } from "@/lib/escalate";
 import { answersNote, type ClarifyAnswers, type ClarifySpec } from "@/lib/clarify";
@@ -39,35 +43,20 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { DictationRecorder } from "@/lib/dictation";
 import { DictationWave } from "@/components/DictationWave";
 import { ThinkingLog, type ThinkState } from "@/components/ThinkingLog";
 import { McpStoreDialog } from "@/components/McpStoreDialog";
 import { useAuth } from "@/hooks/useAuth";
 import { createConversation, saveMessages } from "@/lib/chat.functions";
-import {
-  getMemoryState,
-  setMemoryConsent,
-  type MemoryFact,
-} from "@/lib/memory.functions";
+import { getMemoryState, setMemoryConsent, type MemoryFact } from "@/lib/memory.functions";
 import { Brain } from "lucide-react";
-import {
-  MODES,
-  SCHOOLS,
-  SUGGESTIONS,
-  detectMode,
-  type Mode,
-  type School,
-} from "@/lib/fiqh-options";
+import { MODES, detectMode, type Mode, type School } from "@/lib/fiqh-options";
+import { useLanguage } from "@/lib/i18n";
 import { isTravelQuestion, tripNote, type TripResult } from "@/lib/travel.functions";
 import { cn } from "@/lib/utils";
 import { FirmPickerDialog } from "@/components/FirmPickerDialog";
@@ -88,14 +77,20 @@ type Props = {
   temporary?: boolean;
 };
 
+const MODE_ICONS: Record<Mode, typeof BookOpen> = {
+  fatwa: BookOpen,
+  faraid: Scale,
+  zakat: Coins,
+};
+
 export function ChatView({
   conversationId,
   initialMessages = [],
   initialMode = "fatwa",
-  initialSchool = "general",
   temporary = false,
 }: Props) {
   const { user, session } = useAuth();
+  const { lang, rtl, t } = useLanguage();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const newConversation = useServerFn(createConversation);
@@ -114,7 +109,7 @@ export function ChatView({
 
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [mode, setMode] = useState<Mode>(initialMode);
-  const [school, setSchool] = useState<School>(initialSchool);
+  const school: School = "shafii";
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [pendingTravel, setPendingTravel] = useState<string | null>(null);
@@ -207,7 +202,6 @@ export function ChatView({
   useEffect(() => {
     setMessages(initialMessages);
     setMode(initialMode);
-    setSchool(initialSchool);
     setPendingClarify(null);
     setPendingTravel(null);
     setPendingFatwa(null);
@@ -218,7 +212,8 @@ export function ChatView({
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, busy, clarifying, pendingClarify]);
 
-  const activeMode = useMemo(() => MODES.find((m) => m.value === mode)!, [mode]);
+  const activeMode = t.modes[mode];
+  const ActiveModeIcon = MODE_ICONS[mode];
 
   /**
    * Switching mode leaves the current chat saved in the sidebar and opens a
@@ -237,6 +232,17 @@ export function ChatView({
     });
   }
 
+  function toggleTemporary() {
+    abortRef.current?.abort();
+    void navigate({
+      to: "/",
+      search: {
+        mode,
+        n: Date.now(),
+        ...(temporary ? {} : { temporary: true }),
+      },
+    });
+  }
 
   async function copyAnswer(index: number, content: string) {
     try {
@@ -353,7 +359,7 @@ export function ChatView({
       const response = await fetch("/api/vision", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ school, question, image: attached.dataUrl }),
+        body: JSON.stringify({ school, language: lang, question, image: attached.dataUrl }),
         signal: controller.signal,
       });
 
@@ -378,7 +384,6 @@ export function ChatView({
         setThink({ stage: 2, chars: answer.length, steps: photoSteps });
       }
       setThink({ stage: 2, chars: answer.length, steps: photoSteps, done: true });
-
 
       if (!answer.trim()) throw new Error("The assistant returned an empty answer.");
 
@@ -425,8 +430,6 @@ export function ChatView({
     if (photo) void sendPhoto(input);
     else void send(input);
   }
-
-
 
   async function send(
     text: string,
@@ -483,7 +486,7 @@ export function ChatView({
         const response = await fetch("/api/clarify", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ mode: askMode, school, question }),
+          body: JSON.stringify({ mode: askMode, school, language: lang, question }),
         });
         const spec = (await response.json()) as ClarifySpec;
         if (spec?.needed && spec.fields?.length) {
@@ -508,7 +511,6 @@ export function ChatView({
     setThink({ stage: 0, chars: 0 });
     requestAnimationFrame(resizeTextarea);
 
-
     const controller = new AbortController();
     abortRef.current = controller;
     let answer = "";
@@ -525,7 +527,7 @@ export function ChatView({
           "content-type": "application/json",
           ...(token ? { authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ mode: askMode, school, messages: history }),
+        body: JSON.stringify({ mode: askMode, school, language: lang, messages: history }),
         signal: controller.signal,
       });
 
@@ -596,62 +598,43 @@ export function ChatView({
 
   return (
     <div className="font-chat flex h-full min-h-0 flex-col">
-      {/* Mode + school controls */}
+      {/* Upper controls: Shafi'i badge, Tips, session status, and Language selector */}
       <div className="shrink-0 border-b border-border bg-background/80 py-2 pl-14 pr-3 backdrop-blur md:pl-3">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2">
-          <div className="flex rounded-full bg-surface p-0.5">
-            {MODES.map((m) => (
-              <button
-                key={m.value}
-                type="button"
-                onClick={() => switchMode(m.value)}
-                className={cn(
-                  "rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors",
-                  mode === m.value
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {m.label}
-              </button>
-            ))}
-
-          </div>
-
-          {mode === "fatwa" ? (
-            <Select value={school} onValueChange={(v) => setSchool(v as School)}>
-              <SelectTrigger
-                aria-label="School of thought"
-                className="h-8 w-auto gap-1.5 rounded-full border-border bg-surface px-3 text-[13px] font-medium shadow-none focus:ring-2 focus:ring-ring [&>svg]:size-3.5 [&>svg]:text-muted-foreground"
-              >
-                <SelectValue placeholder="School" />
-              </SelectTrigger>
-              <SelectContent align="start" className="min-w-44 rounded-xl">
-                {SCHOOLS.map((s) => (
-                  <SelectItem key={s.value} value={s.value} className="text-[13px]">
-                    {s.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : null}
+          <span className="inline-flex h-8 items-center rounded-full border border-border bg-surface px-3 text-[12.5px] font-medium text-muted-foreground">
+            {t.shafiiBadge}
+          </span>
 
           <TipsDialog mode={mode} />
 
-          {temporary ? (
-            <span className="ml-auto flex items-center gap-1.5 rounded-full bg-surface px-3 py-1 text-[12px] text-muted-foreground">
-              <Ghost className="size-3.5" /> Temporary chat — not saved
-            </span>
-          ) : !user ? (
-            <span className="ml-auto text-[12px] text-muted-foreground">
-              Not signed in — this chat won't be saved
-            </span>
-          ) : null}
+          <div className="ml-auto flex items-center gap-2">
+            {!temporary && !user ? (
+              <span className="hidden text-[12px] text-muted-foreground lg:inline">
+                {t.notSignedIn}
+              </span>
+            ) : null}
+            <button
+              type="button"
+              onClick={toggleTemporary}
+              aria-pressed={temporary}
+              title={temporary ? t.temporaryBadge : t.temporaryChat}
+              className={cn(
+                "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-medium transition-colors",
+                temporary
+                  ? "border-primary bg-primary/10 text-primary"
+                  : "border-border bg-surface text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Ghost className="size-3.5" />
+              <span>{t.temporaryChat}</span>
+            </button>
+            <LanguageSelect />
+          </div>
         </div>
       </div>
 
       {/* Transcript */}
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto" dir={rtl ? "rtl" : "ltr"}>
         {empty ? (
           <div className="mx-auto flex max-w-3xl flex-col items-center px-4 py-14 text-center">
             <BrandMark size={54} />
@@ -659,9 +642,7 @@ export function ChatView({
               <span className="font-display text-sm font-semibold tracking-tight">FiqhGPT</span>
               <BetaTag />
             </div>
-            <h1 className="mt-5 text-2xl font-semibold sm:text-3xl">
-              What would you like to ask?
-            </h1>
+            <h1 className="mt-5 text-2xl font-semibold sm:text-3xl">{t.askHeading}</h1>
             <p className="mt-2 max-w-md text-sm text-muted-foreground">{activeMode.blurb}</p>
 
             {mode === "zakat" ? (
@@ -676,11 +657,9 @@ export function ChatView({
                 >
                   <div className="flex items-center gap-2">
                     <User className="size-4 text-primary" />
-                    <h2 className="text-sm font-semibold">Personal</h2>
+                    <h2 className="text-sm font-semibold">{t.personalTitle}</h2>
                   </div>
-                  <p className="mt-1.5 text-[13px] text-muted-foreground">
-                    Your own wealth, gold and silver, savings, and zakat al-fitr.
-                  </p>
+                  <p className="mt-1.5 text-[13px] text-muted-foreground">{t.personalDesc}</p>
                 </button>
                 <button
                   type="button"
@@ -695,12 +674,9 @@ export function ChatView({
                 >
                   <div className="flex items-center gap-2">
                     <Building2 className="size-4 text-primary" />
-                    <h2 className="text-sm font-semibold">Firm (Enterprise)</h2>
+                    <h2 className="text-sm font-semibold">{t.firmTitle}</h2>
                   </div>
-                  <p className="mt-1.5 text-[13px] text-muted-foreground">
-                    Zakat al-maal for a business: your books, every line classified, and a dated
-                    statement.
-                  </p>
+                  <p className="mt-1.5 text-[13px] text-muted-foreground">{t.firmDesc}</p>
                   {activeFirm ? (
                     <p className="mt-2 text-[12px] font-medium text-primary">{activeFirm.name}</p>
                   ) : null}
@@ -708,7 +684,7 @@ export function ChatView({
 
                 {zakatScope === "personal" ? (
                   <div className="grid gap-2 sm:col-span-2">
-                    {SUGGESTIONS[mode].map((s) => (
+                    {activeMode.suggestions.map((s) => (
                       <button
                         key={s}
                         type="button"
@@ -723,7 +699,7 @@ export function ChatView({
               </div>
             ) : (
               <div className="mt-8 grid w-full gap-2 sm:grid-cols-1">
-                {SUGGESTIONS[mode].map((s) => (
+                {activeMode.suggestions.map((s) => (
                   <button
                     key={s}
                     type="button"
@@ -741,9 +717,6 @@ export function ChatView({
                 <PhotoFeatureAd onTry={() => galleryInputRef.current?.click()} />
               </div>
             ) : null}
-
-
-
           </div>
         ) : (
           <div className="mx-auto max-w-3xl px-4 py-6">
@@ -786,7 +759,7 @@ export function ChatView({
                               ) : (
                                 <Copy className="size-3.5" />
                               )}
-                              {copiedIndex === index ? "Copied" : "Copy"}
+                              {copiedIndex === index ? t.copied : t.copy}
                             </button>
                             {index === messages.length - 1 ? (
                               <button
@@ -794,7 +767,7 @@ export function ChatView({
                                 onClick={() => retryAnswer(index)}
                                 className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12px] text-muted-foreground transition-colors hover:bg-surface hover:text-foreground"
                               >
-                                <RotateCcw className="size-3.5" /> Retry
+                                <RotateCcw className="size-3.5" /> {t.retry}
                               </button>
                             ) : null}
                             {suggestsReferral(m.content) && !pendingFatwa ? (
@@ -803,7 +776,7 @@ export function ChatView({
                                 onClick={() => ascendAnswer(index)}
                                 className="inline-flex items-center gap-1 rounded-md border border-primary/40 px-2 py-1 text-[12px] font-medium text-primary transition-colors hover:bg-surface"
                               >
-                                <Users className="size-3.5" /> Ascend this case to a fatwa council
+                                <Users className="size-3.5" /> {t.ascendCouncil}
                               </button>
                             ) : null}
                           </div>
@@ -811,7 +784,7 @@ export function ChatView({
                       </>
                     ) : think && index === messages.length - 1 ? null : (
                       <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                        Consulting the library
+                        {t.consultingLibrary}
                         <TypingDots />
                       </p>
                     )}
@@ -867,7 +840,7 @@ export function ChatView({
               <div className="mb-8 flex gap-3">
                 <BrandMark size={26} className="mt-0.5" />
                 <p className="flex items-center gap-2 pt-0.5 text-sm text-muted-foreground">
-                  Checking what else is needed
+                  {t.checkingDetails}
                   <TypingDots />
                 </p>
               </div>
@@ -889,20 +862,15 @@ export function ChatView({
         )}
       </div>
 
-
       {/* Personal intelligence consent — shown once to signed-in undecided users. */}
       {user && memoryEnabled === null && !busy ? (
         <div className="shrink-0 border-t border-border bg-primary/5 px-3 py-2.5">
           <div className="mx-auto flex max-w-3xl items-start gap-3">
             <Brain className="mt-0.5 size-4 shrink-0 text-primary" />
             <div className="min-w-0 flex-1">
-              <p className="text-[13px] font-medium leading-snug">
-                Turn on personal intelligence?
-              </p>
+              <p className="text-[13px] font-medium leading-snug">{t.personalMemoryTitle}</p>
               <p className="mt-0.5 text-[12px] leading-snug text-muted-foreground">
-                FiqhGPT can remember details you share — like your school of thought or location —
-                to personalize later chats. You can review or clear everything anytime in Personal
-                data. Nothing is shared.
+                {t.personalMemoryDesc}
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-2">
@@ -918,7 +886,7 @@ export function ChatView({
                   }
                 }}
               >
-                Enable
+                {t.enable}
               </Button>
               <Button
                 size="sm"
@@ -933,7 +901,7 @@ export function ChatView({
                   }
                 }}
               >
-                Not now
+                {t.notNow}
               </Button>
             </div>
           </div>
@@ -1005,9 +973,7 @@ export function ChatView({
               />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[13px] font-medium">{photo.name || "Photo"}</p>
-                <p className="text-[12px] text-muted-foreground">
-                  Ask a sharia question about this photo.
-                </p>
+                <p className="text-[12px] text-muted-foreground">{t.photoCaption}</p>
               </div>
               <button
                 type="button"
@@ -1020,98 +986,166 @@ export function ChatView({
             </div>
           ) : null}
 
-          <div className="flex items-end gap-2 rounded-2xl border border-border bg-card p-2 shadow-sm focus-within:border-primary/60">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button type="button" size="icon" variant="ghost" aria-label="Add a photo">
-                  <Plus className="size-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-56">
-                <DropdownMenuItem onSelect={() => cameraInputRef.current?.click()}>
-                  <Camera className="mr-2 size-4" /> Take a photo
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => galleryInputRef.current?.click()}>
-                  <ImagePlus className="mr-2 size-4" /> Upload a photo
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setStoreOpen(true)}>
-                  <Plug className="mr-2 size-4" /> Connect
-                  <ArrowUpRight className="ml-auto size-4 text-muted-foreground" />
-                </DropdownMenuItem>
-                {mode === "zakat" && zakatScope === "firm" ? (
-                  <DropdownMenuItem onSelect={() => setFirmPickerOpen(true)}>
-                    <Building2 className="mr-2 size-4" />
-                    {activeFirm ? `Firm: ${activeFirm.name}` : "Choose a firm"}
-                  </DropdownMenuItem>
-                ) : null}
-              </DropdownMenuContent>
-            </DropdownMenu>
+          <div className="flex flex-col gap-1.5 rounded-2xl border border-border bg-card p-2.5 shadow-sm focus-within:border-primary/60">
             {dictating ? (
               <DictationWave getLevels={getMicLevels} />
             ) : (
-            <textarea
-              ref={textareaRef}
-              value={input}
-              rows={1}
-              placeholder={
-                photo
-                  ? "What is the ruling on what this photo shows?"
-                  : `Ask about ${activeMode.label.toLowerCase()}…`
-              }
-              onChange={(event) => {
-                setInput(event.target.value);
-                resizeTextarea();
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey) {
-                  event.preventDefault();
-                  submitComposer();
-                }
-              }}
-              className="max-h-[200px] flex-1 resize-none bg-transparent px-2 py-2 text-[0.95rem] outline-none placeholder:text-muted-foreground"
-            />
+              <textarea
+                ref={textareaRef}
+                value={input}
+                rows={1}
+                dir="auto"
+                placeholder={photo ? t.photoPlaceholder : t.askPlaceholder(activeMode.label)}
+                onChange={(event) => {
+                  setInput(event.target.value);
+                  resizeTextarea();
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey) {
+                    event.preventDefault();
+                    submitComposer();
+                  }
+                }}
+                className="max-h-[200px] w-full resize-none bg-transparent px-1.5 py-1.5 text-[0.95rem] outline-none placeholder:text-muted-foreground"
+              />
             )}
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              aria-label={dictating ? "Stop dictation" : "Dictate your question"}
-              aria-pressed={dictating}
-              disabled={transcribing}
-              onClick={() => void toggleDictation()}
-              className={
-                dictating
-                  ? "rounded-full border-2 border-foreground text-foreground hover:bg-surface"
-                  : ""
-              }
-            >
-              {transcribing ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : dictating ? (
-                <Square className="size-3 fill-current" />
-              ) : (
-                <Mic className="size-4" />
-              )}
-            </Button>
-            {busy ? (
-              <Button
-                type="button"
-                size="icon"
-                variant="secondary"
-                aria-label="Stop"
-                onClick={() => abortRef.current?.abort()}
-              >
-                <Square className="size-4" />
-              </Button>
-            ) : (
-              <Button type="submit" size="icon" aria-label="Send" disabled={!input.trim()}>
-                <ArrowUp className="size-4" />
-              </Button>
-            )}
+
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      className="size-8 rounded-full"
+                      aria-label="Add a photo"
+                    >
+                      <Plus className="size-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-56 rounded-xl">
+                    <DropdownMenuItem onSelect={() => cameraInputRef.current?.click()}>
+                      <Camera className="mr-2 size-4" /> {t.takePhoto}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => galleryInputRef.current?.click()}>
+                      <ImagePlus className="mr-2 size-4" /> {t.uploadPhoto}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setStoreOpen(true)}>
+                      <Plug className="mr-2 size-4" /> {t.connect}
+                      <ArrowUpRight className="ml-auto size-4 text-muted-foreground" />
+                    </DropdownMenuItem>
+                    {mode === "zakat" && zakatScope === "firm" ? (
+                      <DropdownMenuItem onSelect={() => setFirmPickerOpen(true)}>
+                        <Building2 className="mr-2 size-4" />
+                        {activeFirm ? `Firm: ${activeFirm.name}` : t.chooseFirm}
+                      </DropdownMenuItem>
+                    ) : null}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+
+                {/* Antigravity-style mode selector */}
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={t.selectModeLabel}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-full bg-surface px-2.5 text-[12.5px] font-medium text-foreground transition-colors hover:bg-accent"
+                    >
+                      <ActiveModeIcon className="size-3.5 text-primary" />
+                      <span>{activeMode.label}</span>
+                      <ChevronDown className="size-3.5 text-muted-foreground" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-72 rounded-xl p-1">
+                    <DropdownMenuLabel className="px-2.5 py-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                      {t.selectModeLabel}
+                    </DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    {MODES.map((m) => {
+                      const ItemIcon = MODE_ICONS[m.value];
+                      const localized = t.modes[m.value];
+                      const selected = mode === m.value;
+                      return (
+                        <DropdownMenuItem
+                          key={m.value}
+                          onSelect={() => switchMode(m.value)}
+                          className={cn(
+                            "flex items-start gap-2.5 rounded-lg px-2.5 py-2",
+                            selected && "bg-accent/60",
+                          )}
+                        >
+                          <ItemIcon className="mt-0.5 size-4 shrink-0 text-primary" />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-[13px] font-medium">{localized.label}</span>
+                              <span className="font-arabic text-[11px] text-muted-foreground">
+                                {localized.arabic}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 line-clamp-2 text-[11.5px] leading-snug text-muted-foreground">
+                              {localized.blurb}
+                            </p>
+                          </div>
+                          {selected ? (
+                            <Check className="mt-0.5 size-4 shrink-0 text-primary" />
+                          ) : null}
+                        </DropdownMenuItem>
+                      );
+                    })}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+
+              <div className="flex items-center gap-1">
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  aria-label={dictating ? "Stop dictation" : "Dictate your question"}
+                  aria-pressed={dictating}
+                  disabled={transcribing}
+                  onClick={() => void toggleDictation()}
+                  className={cn(
+                    "size-8 rounded-full",
+                    dictating && "border-2 border-foreground text-foreground hover:bg-surface",
+                  )}
+                >
+                  {transcribing ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : dictating ? (
+                    <Square className="size-3 fill-current" />
+                  ) : (
+                    <Mic className="size-4" />
+                  )}
+                </Button>
+                {busy ? (
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="secondary"
+                    className="size-8 rounded-full"
+                    aria-label="Stop"
+                    onClick={() => abortRef.current?.abort()}
+                  >
+                    <Square className="size-3.5" />
+                  </Button>
+                ) : (
+                  <Button
+                    type="submit"
+                    size="icon"
+                    className="size-8 rounded-full"
+                    aria-label="Send"
+                    disabled={!input.trim()}
+                  >
+                    <ArrowUp className="size-4" />
+                  </Button>
+                )}
+              </div>
+            </div>
           </div>
           <p className="mt-2 text-center text-[11px] leading-relaxed text-muted-foreground">
-            Answers are drawn from the uploaded kithabs and may contain mistakes. Verify serious
-            matters with a qualified mufti.
+            {t.disclaimer}
           </p>
         </form>
       </div>

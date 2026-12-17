@@ -82,12 +82,7 @@ function FirmWorkspace() {
   const [selectedFirmId, setSelectedFirmId] = useState<string | null>(null);
 
   if (selectedFirmId) {
-    return (
-      <FirmDetail
-        firmId={selectedFirmId}
-        onBack={() => setSelectedFirmId(null)}
-      />
-    );
+    return <FirmDetail firmId={selectedFirmId} onBack={() => setSelectedFirmId(null)} />;
   }
   return <FirmList onSelect={setSelectedFirmId} />;
 }
@@ -108,7 +103,7 @@ function FirmList({ onSelect }: { onSelect: (id: string) => void }) {
   const [form, setForm] = useState({
     name: "",
     businessType: "trading",
-    school: "general",
+    school: "shafii",
     currency: "USD",
     nisabBasis: "silver" as "gold" | "silver",
     calendar: "lunar" as "lunar" | "solar",
@@ -175,10 +170,7 @@ function FirmList({ onSelect }: { onSelect: (id: string) => void }) {
               </div>
               <div className="grid gap-1.5">
                 <Label>School (madhhab)</Label>
-                <Select
-                  value={form.school}
-                  onValueChange={(v) => setForm({ ...form, school: v })}
-                >
+                <Select value={form.school} onValueChange={(v) => setForm({ ...form, school: v })}>
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
@@ -205,9 +197,7 @@ function FirmList({ onSelect }: { onSelect: (id: string) => void }) {
                 <Label>Nisab basis</Label>
                 <Select
                   value={form.nisabBasis}
-                  onValueChange={(v) =>
-                    setForm({ ...form, nisabBasis: v as "gold" | "silver" })
-                  }
+                  onValueChange={(v) => setForm({ ...form, nisabBasis: v as "gold" | "silver" })}
                 >
                   <SelectTrigger>
                     <SelectValue />
@@ -222,9 +212,7 @@ function FirmList({ onSelect }: { onSelect: (id: string) => void }) {
                 <Label>Calendar</Label>
                 <Select
                   value={form.calendar}
-                  onValueChange={(v) =>
-                    setForm({ ...form, calendar: v as "lunar" | "solar" })
-                  }
+                  onValueChange={(v) => setForm({ ...form, calendar: v as "lunar" | "solar" })}
                 >
                   <SelectTrigger>
                     <SelectValue />
@@ -279,7 +267,8 @@ function FirmList({ onSelect }: { onSelect: (id: string) => void }) {
                   <div>
                     <h3 className="font-medium">{firm.name}</h3>
                     <p className="text-xs text-muted-foreground">
-                      {BUSINESS_TYPES.find((t) => t.value === firm.business_type)?.label ?? firm.business_type}
+                      {BUSINESS_TYPES.find((t) => t.value === firm.business_type)?.label ??
+                        firm.business_type}
                       {" · "}
                       {firm.currency}
                       {" · "}
@@ -426,8 +415,6 @@ function FirmDetail({ firmId, onBack }: { firmId: string; onBack: () => void }) 
     if (!ok) toast.error("Allow pop-ups to download the statement.");
   };
 
-
-
   if (isLoading || !firm) {
     return (
       <AppShell>
@@ -450,7 +437,8 @@ function FirmDetail({ firmId, onBack }: { firmId: string; onBack: () => void }) 
           <div>
             <h1 className="text-2xl font-semibold">{firm.name}</h1>
             <p className="text-sm text-muted-foreground">
-              {BUSINESS_TYPES.find((t) => t.value === firm.business_type)?.label ?? firm.business_type}
+              {BUSINESS_TYPES.find((t) => t.value === firm.business_type)?.label ??
+                firm.business_type}
               {" · "}
               {firm.currency} · {firm.calendar === "lunar" ? "Lunar" : "Solar"} ·{" "}
               {firm.nisab_basis === "gold" ? "Gold nisab" : "Silver nisab"}
@@ -490,9 +478,7 @@ function FirmDetail({ firmId, onBack }: { firmId: string; onBack: () => void }) 
                   type="number"
                   inputMode="decimal"
                   value={amounts[field.key] ?? ""}
-                  onChange={(e) =>
-                    setAmounts({ ...amounts, [field.key]: e.target.value })
-                  }
+                  onChange={(e) => setAmounts({ ...amounts, [field.key]: e.target.value })}
                   placeholder="0"
                 />
                 <p className="text-[11px] text-muted-foreground">{field.hint}</p>
@@ -800,10 +786,8 @@ function OwnersCard({ firmId, owners }: { firmId: string; owners: FirmOwner[] })
   const total = current.reduce((a, r) => a + (Number(r.sharePercent) || 0), 0);
 
   const save = useMutation({
-    mutationFn: (input: {
-      firmId: string;
-      owners: { name: string; sharePercent: number }[];
-    }) => saveOwnersFn({ data: input }),
+    mutationFn: (input: { firmId: string; owners: { name: string; sharePercent: number }[] }) =>
+      saveOwnersFn({ data: input }),
     onSuccess: () => {
       toast.success("Ownership saved");
       setRows(null);
@@ -820,7 +804,8 @@ function OwnersCard({ firmId, owners }: { firmId: string; owners: FirmOwner[] })
       <CardHeader>
         <CardTitle className="text-sm">Ownership</CardTitle>
         <p className="text-xs text-muted-foreground">
-          Zakat on trade wealth is owed by the owners personally, so the amount due is split by share.
+          Zakat on trade wealth is owed by the owners personally, so the amount due is split by
+          share.
         </p>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -859,9 +844,7 @@ function OwnersCard({ firmId, owners }: { firmId: string; owners: FirmOwner[] })
             <Plus className="size-4" /> Add owner
           </Button>
           <span
-            className={
-              total > 100 ? "text-xs text-destructive" : "text-xs text-muted-foreground"
-            }
+            className={total > 100 ? "text-xs text-destructive" : "text-xs text-muted-foreground"}
           >
             Total {total}%
           </span>

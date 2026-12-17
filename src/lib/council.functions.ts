@@ -18,7 +18,6 @@ export type CouncilRequest = {
   location: string | null;
 };
 
-
 export const COUNCIL_STATUSES = ["pending", "in_review", "answered", "closed"] as const;
 
 export function councilStatusLabel(status: string): string {
@@ -78,7 +77,7 @@ export const submitCouncilRequest = createServerFn({ method: "POST" })
         email,
         title,
         content,
-        school: data.school ?? "general",
+        school: data.school ?? "shafii",
         council_id: councilId,
         council_name: data.councilName?.slice(0, 200) ?? null,
         council_scope: data.councilScope ?? null,

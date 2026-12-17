@@ -9,45 +9,140 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import type { Mode } from "@/lib/fiqh-options";
+import { useLanguage } from "@/lib/i18n";
 
 const HEIRS: { heir: string; arabic: string; share: string; note: string }[] = [
-  { heir: "Husband", arabic: "الزوج", share: "1/2 — or 1/4", note: "1/4 when the deceased left children or a son's children" },
-  { heir: "Wife", arabic: "الزوجة", share: "1/4 — or 1/8", note: "1/8 with children; co-wives share the one portion" },
-  { heir: "Son", arabic: "الابن", share: "Residue ('asaba)", note: "Takes what remains; a son takes twice a daughter's share" },
-  { heir: "Daughter", arabic: "البنت", share: "1/2 — two or more 2/3", note: "Becomes residuary alongside a son (2:1)" },
-  { heir: "Father", arabic: "الأب", share: "1/6 + residue", note: "1/6 with a son; otherwise residue as well" },
-  { heir: "Mother", arabic: "الأم", share: "1/6 — or 1/3", note: "1/6 with children or two or more siblings, else 1/3" },
-  { heir: "Grandfather (paternal)", arabic: "الجد", share: "1/6 + residue", note: "Blocked by the father" },
-  { heir: "Grandmother", arabic: "الجدة", share: "1/6", note: "Blocked by the mother; shared if more than one" },
+  {
+    heir: "Husband",
+    arabic: "الزوج",
+    share: "1/2 — or 1/4",
+    note: "1/4 when the deceased left children or a son's children",
+  },
+  {
+    heir: "Wife",
+    arabic: "الزوجة",
+    share: "1/4 — or 1/8",
+    note: "1/8 with children; co-wives share the one portion",
+  },
+  {
+    heir: "Son",
+    arabic: "الابن",
+    share: "Residue ('asaba)",
+    note: "Takes what remains; a son takes twice a daughter's share",
+  },
+  {
+    heir: "Daughter",
+    arabic: "البنت",
+    share: "1/2 — two or more 2/3",
+    note: "Becomes residuary alongside a son (2:1)",
+  },
+  {
+    heir: "Father",
+    arabic: "الأب",
+    share: "1/6 + residue",
+    note: "1/6 with a son; otherwise residue as well",
+  },
+  {
+    heir: "Mother",
+    arabic: "الأم",
+    share: "1/6 — or 1/3",
+    note: "1/6 with children or two or more siblings, else 1/3",
+  },
+  {
+    heir: "Grandfather (paternal)",
+    arabic: "الجد",
+    share: "1/6 + residue",
+    note: "Blocked by the father",
+  },
+  {
+    heir: "Grandmother",
+    arabic: "الجدة",
+    share: "1/6",
+    note: "Blocked by the mother; shared if more than one",
+  },
   { heir: "Son's son", arabic: "ابن الابن", share: "Residue", note: "Blocked by a son" },
-  { heir: "Son's daughter", arabic: "بنت الابن", share: "1/2, 2/3 or 1/6", note: "1/6 to complete 2/3 with one daughter" },
-  { heir: "Full sister", arabic: "الأخت الشقيقة", share: "1/2 — two or more 2/3", note: "Blocked by son, son's son or father" },
-  { heir: "Paternal half-sister", arabic: "الأخت لأب", share: "1/2, 2/3 or 1/6", note: "Blocked by a full brother" },
-  { heir: "Full / paternal brother", arabic: "الأخ", share: "Residue", note: "Blocked by son, son's son or father" },
-  { heir: "Maternal sibling", arabic: "ولد الأم", share: "1/6 — two or more 1/3 shared", note: "Male and female share equally" },
+  {
+    heir: "Son's daughter",
+    arabic: "بنت الابن",
+    share: "1/2, 2/3 or 1/6",
+    note: "1/6 to complete 2/3 with one daughter",
+  },
+  {
+    heir: "Full sister",
+    arabic: "الأخت الشقيقة",
+    share: "1/2 — two or more 2/3",
+    note: "Blocked by son, son's son or father",
+  },
+  {
+    heir: "Paternal half-sister",
+    arabic: "الأخت لأب",
+    share: "1/2, 2/3 or 1/6",
+    note: "Blocked by a full brother",
+  },
+  {
+    heir: "Full / paternal brother",
+    arabic: "الأخ",
+    share: "Residue",
+    note: "Blocked by son, son's son or father",
+  },
+  {
+    heir: "Maternal sibling",
+    arabic: "ولد الأم",
+    share: "1/6 — two or more 1/3 shared",
+    note: "Male and female share equally",
+  },
 ];
 
 const ZAKAT_ITEMS: { item: string; arabic: string; nisab: string; rate: string }[] = [
-  { item: "Cash and bank savings", arabic: "النقود", nisab: "Value of 85 g gold or 595 g silver", rate: "2.5%" },
+  {
+    item: "Cash and bank savings",
+    arabic: "النقود",
+    nisab: "Value of 85 g gold or 595 g silver",
+    rate: "2.5%",
+  },
   { item: "Gold", arabic: "الذهب", nisab: "85 grams", rate: "2.5%" },
   { item: "Silver", arabic: "الفضة", nisab: "595 grams", rate: "2.5%" },
-  { item: "Trade goods / business stock", arabic: "عروض التجارة", nisab: "Same as cash, at market value", rate: "2.5%" },
-  { item: "Receivables you expect back", arabic: "الديون المرجوة", nisab: "Counted with cash", rate: "2.5%" },
-  { item: "Shares and investments", arabic: "الأسهم", nisab: "Counted with cash (zakatable assets)", rate: "2.5%" },
-  { item: "Crops and fruit", arabic: "الزروع والثمار", nisab: "5 wasq ≈ 653 kg", rate: "10% rain-fed, 5% irrigated" },
-  { item: "Camels, cattle, sheep and goats", arabic: "الأنعام", nisab: "5 camels / 30 cattle / 40 sheep", rate: "Per the livestock tables" },
+  {
+    item: "Trade goods / business stock",
+    arabic: "عروض التجارة",
+    nisab: "Same as cash, at market value",
+    rate: "2.5%",
+  },
+  {
+    item: "Receivables you expect back",
+    arabic: "الديون المرجوة",
+    nisab: "Counted with cash",
+    rate: "2.5%",
+  },
+  {
+    item: "Shares and investments",
+    arabic: "الأسهم",
+    nisab: "Counted with cash (zakatable assets)",
+    rate: "2.5%",
+  },
+  {
+    item: "Crops and fruit",
+    arabic: "الزروع والثمار",
+    nisab: "5 wasq ≈ 653 kg",
+    rate: "10% rain-fed, 5% irrigated",
+  },
+  {
+    item: "Camels, cattle, sheep and goats",
+    arabic: "الأنعام",
+    nisab: "5 camels / 30 cattle / 40 sheep",
+    rate: "Per the livestock tables",
+  },
   { item: "Mined treasure (rikaz)", arabic: "الركاز", nisab: "None", rate: "20%, due at once" },
-  { item: "Zakat al-fitr (of the body)", arabic: "زكاة الفطر", nisab: "Food surplus on Eid night", rate: "One sa' (~2.5–3 kg) per person" },
-];
-
-const NOT_ZAKATABLE = [
-  "The home you live in, your furniture and personal clothing",
-  "A car or tools used for work, not for resale",
-  "Jewellery in regular personal use (Shafi'i, Maliki, Hanbali; the Hanafis do charge zakat on it)",
-  "Debts you owe — these are deducted before the calculation",
+  {
+    item: "Zakat al-fitr (of the body)",
+    arabic: "زكاة الفطر",
+    nisab: "Food surplus on Eid night",
+    rate: "One sa' (~2.5–3 kg) per person",
+  },
 ];
 
 export function TipsDialog({ mode }: { mode: Mode }) {
+  const { t, rtl } = useLanguage();
   return (
     <Dialog>
       <DialogTrigger asChild>
@@ -55,24 +150,27 @@ export function TipsDialog({ mode }: { mode: Mode }) {
           type="button"
           className="flex h-8 items-center gap-1.5 rounded-full border border-border px-3 text-[13px] text-muted-foreground transition-colors hover:bg-surface hover:text-foreground"
         >
-          <Lightbulb className="size-3.5" /> Tips
+          <Lightbulb className="size-3.5" /> {t.tips}
         </button>
       </DialogTrigger>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent
+        dir={rtl ? "rtl" : "ltr"}
+        className="max-h-[85vh] overflow-y-auto sm:max-w-2xl"
+      >
         <DialogHeader>
           <DialogTitle>
             {mode === "faraid"
-              ? "Faraid tips — heirs and their portions"
+              ? t.faraidTipsTitle
               : mode === "zakat"
-                ? "Zakat tips — what zakat is due on"
-                : "Mas'ala tips — asking well"}
+                ? t.zakatTipsTitle
+                : t.masalaTipsTitle}
           </DialogTitle>
           <DialogDescription>
             {mode === "faraid"
-              ? "Tell the assistant every surviving relative and the value of the estate, and it will work out the shares."
+              ? t.faraidTipsDesc
               : mode === "zakat"
-                ? "Give your figures for each item below and the assistant will check the nisab and the amount due."
-                : "The more precise the question, the more precise the ruling."}
+                ? t.zakatTipsDesc
+                : t.masalaTipsDesc}
           </DialogDescription>
         </DialogHeader>
 
@@ -119,6 +217,7 @@ function HeirTable() {
 }
 
 function ZakatTips() {
+  const { t } = useLanguage();
   return (
     <div className="space-y-4">
       <div className="overflow-x-auto rounded-xl border border-border">
@@ -146,32 +245,25 @@ function ZakatTips() {
         </table>
       </div>
       <div>
-        <p className="text-sm font-medium">No zakat is due on</p>
+        <p className="text-sm font-medium">{t.noZakatTitle}</p>
         <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-          {NOT_ZAKATABLE.map((n) => (
+          {t.notZakatableList.map((n) => (
             <li key={n}>{n}</li>
           ))}
         </ul>
       </div>
-      <p className="text-sm text-muted-foreground">
-        Wealth must also be held for a full lunar year (hawl) before zakat falls due, except crops,
-        which are due at harvest.
-      </p>
+      <p className="text-sm text-muted-foreground">{t.hawlNote}</p>
     </div>
   );
 }
 
 function MasalaTips() {
+  const { t } = useLanguage();
   return (
     <ul className="list-disc space-y-2 pl-5 text-sm text-muted-foreground">
-      <li>Pick a school of thought for a single ruling, or “General” to compare all four.</li>
-      <li>Describe the situation, not just the label — who, what, when and where it happened.</li>
-      <li>Mention anything that changes the ruling: travel, illness, a contract, an oath.</li>
-      <li>Ask one question at a time so the answer stays focused with its citations.</li>
-      <li>
-        If the library has no passage on your case, send it to the mas'ala council from the sidebar
-        and a scholar will answer you.
-      </li>
+      {t.masalaTipsList.map((item) => (
+        <li key={item}>{item}</li>
+      ))}
     </ul>
   );
 }

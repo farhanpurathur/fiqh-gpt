@@ -55,14 +55,12 @@ const SELECT =
 
 /** Curated councils, filtered by scope, madhab and a free-text search. */
 export const searchCouncils = createServerFn({ method: "POST" })
-  .validator(
-    (input: { scope: string; madhab?: string; query?: string; location?: string }) => ({
-      scope: String(input?.scope ?? "online"),
-      madhab: String(input?.madhab ?? "general"),
-      query: String(input?.query ?? "").slice(0, 120),
-      location: String(input?.location ?? "").slice(0, 160),
-    }),
-  )
+  .validator((input: { scope: string; madhab?: string; query?: string; location?: string }) => ({
+    scope: String(input?.scope ?? "online"),
+    madhab: String(input?.madhab ?? "shafii"),
+    query: String(input?.query ?? "").slice(0, 120),
+    location: String(input?.location ?? "").slice(0, 160),
+  }))
   .handler(async ({ data }) => {
     const { publicDb } = await import("./db.server");
     let builder = publicDb()
@@ -94,7 +92,10 @@ export const searchCouncils = createServerFn({ method: "POST" })
       const score = (c: Council) =>
         [c.city, c.region, c.country]
           .filter(Boolean)
-          .some((v) => place.includes(String(v).toLowerCase()) || String(v).toLowerCase().includes(place))
+          .some(
+            (v) =>
+              place.includes(String(v).toLowerCase()) || String(v).toLowerCase().includes(place),
+          )
           ? 0
           : 1;
       list = [...list].sort((a, b) => score(a) - score(b));
@@ -106,7 +107,7 @@ const LIVE_INSTRUCTION = `You are helping a Muslim find a real, currently operat
 Return ONLY a JSON array (no prose, no code fences) of up to 6 real organisations that actually exist.
 Each item: {"name","name_arabic","manhaj","madhab","scope","country","region","city","website","email","languages","description","members"}.
 - manhaj is one of: sunni, salafi, sufi, shia, other.
-- madhab is one of: shafii, hanafi, maliki, hanbali, general.
+- madhab is one of: shafii, general.
 - scope is exactly the scope asked for.
 - website must be the real public website if you are confident, otherwise null.
 - description: one sentence on what they do. members: who sits on the council.
@@ -181,9 +182,11 @@ export const searchCouncilsLive = createServerFn({ method: "POST" })
 /* ------------------------------ admin side ------------------------------ */
 
 async function assertAdmin(context: { supabase: { rpc: Function }; userId: string }) {
-  const { data } = await (context.supabase as never as {
-    rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: boolean | null }>;
-  }).rpc("has_role", { _user_id: context.userId, _role: "admin" });
+  const { data } = await (
+    context.supabase as never as {
+      rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: boolean | null }>;
+    }
+  ).rpc("has_role", { _user_id: context.userId, _role: "admin" });
   if (!data) throw new Error("Only an administrator can manage the council list.");
 }
 
@@ -225,12 +228,13 @@ export const saveCouncil = createServerFn({ method: "POST" })
   .validator((input: CouncilInput) => input)
   .handler(async ({ data, context }) => {
     await assertAdmin(context as never);
-    if (!data.name || data.name.trim().length < 3) throw new Error("Please give the council a name.");
+    if (!data.name || data.name.trim().length < 3)
+      throw new Error("Please give the council a name.");
     const row = {
       name: data.name.trim(),
       name_arabic: data.name_arabic ?? null,
       manhaj: data.manhaj || "sunni",
-      madhab: data.madhab || "general",
+      madhab: data.madhab || "shafii",
       scope: data.scope || "online",
       country: data.country ?? null,
       region: data.region ?? null,

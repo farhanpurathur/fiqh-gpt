@@ -4,7 +4,7 @@ import { AppShell } from "@/components/AppShell";
 import { useRealtime } from "@/hooks/useRealtime";
 import { ChatView, type ChatMessage } from "@/components/ChatView";
 import { getConversation } from "@/lib/chat.functions";
-import type { Mode, School } from "@/lib/fiqh-options";
+import type { Mode } from "@/lib/fiqh-options";
 
 export const Route = createFileRoute("/_authenticated/c/$conversationId")({
   loader: ({ params }) => getConversation({ data: { id: params.conversationId } }),
@@ -57,12 +57,13 @@ function SavedChat() {
     <AppShell activeConversationId={conversationId}>
       <ChatView
         conversationId={conversationId}
-        initialMessages={messages.map((m) => ({
-          role: m.role === "assistant" ? "assistant" : "user",
-          content: m.content,
-        })) as ChatMessage[]}
+        initialMessages={
+          messages.map((m) => ({
+            role: m.role === "assistant" ? "assistant" : "user",
+            content: m.content,
+          })) as ChatMessage[]
+        }
         initialMode={(conversation?.mode as Mode) ?? "fatwa"}
-        initialSchool={(conversation?.school as School) ?? "general"}
       />
     </AppShell>
   );

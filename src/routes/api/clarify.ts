@@ -2,16 +2,18 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { AiError, completeText } from "@/lib/ai.server";
 import { normaliseSpec, type ClarifySpec } from "@/lib/clarify";
+import { LANGUAGES, type Language } from "@/lib/fiqh-options";
 import { SCHOOL_LABELS, type Mode, type School } from "@/lib/retrieval.server";
 
 type Incoming = {
   mode?: Mode;
   school?: School;
+  language?: Language;
   question?: string;
 };
 
 const MODES: Mode[] = ["fatwa", "faraid", "zakat"];
-const SCHOOLS: School[] = ["general", "shafii", "hanafi", "maliki", "hanbali"];
+const SUPPORTED_LANGUAGES = LANGUAGES.map((l) => l.value);
 
 const EMPTY: ClarifySpec = { needed: false, fields: [] };
 
@@ -73,16 +75,18 @@ export const Route = createFileRoute("/api/clarify")({
         if (!question) return json(EMPTY);
 
         const mode: Mode = MODES.includes(body.mode as Mode) ? (body.mode as Mode) : "fatwa";
-        const school: School = SCHOOLS.includes(body.school as School)
-          ? (body.school as School)
-          : "general";
+        const school: School = "shafii";
+        const language: Language = SUPPORTED_LANGUAGES.includes(body.language as Language)
+          ? (body.language as Language)
+          : "en";
+        const targetLang = LANGUAGES.find((l) => l.value === language)?.promptName ?? "English";
 
         try {
           const raw = await completeText([
             { role: "system", content: INSTRUCTION },
             {
               role: "system",
-              content: `MODE: ${mode}. SCHOOL: ${SCHOOL_LABELS[school].en} (${SCHOOL_LABELS[school].ar}).\n${MODE_HINTS[mode]}`,
+              content: `MODE: ${mode}. SCHOOL: ${SCHOOL_LABELS[school].en} (${SCHOOL_LABELS[school].ar}). TARGET LANGUAGE: ${targetLang}.\nWrite every label, help text, and option in ${targetLang} even if the question is written in Arabic or English.\n${MODE_HINTS[mode]}`,
             },
             { role: "user", content: question },
           ]);

@@ -1,6 +1,7 @@
 import { Brain, Check, ChevronDown, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { useLanguage } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export type ThinkState = {
@@ -14,20 +15,14 @@ export type ThinkState = {
   done?: boolean;
 };
 
-const DEFAULT_STEPS = [
-  "Reading the mas'ala",
-  "Searching the uploaded kithabs",
-  "Weighing the schools' positions",
-  "Composing the answer",
-];
-
 /** Percentage each step has reached when it starts. */
 function stageFloor(index: number, total: number) {
   return Math.round((index / total) * 100);
 }
 
 export function ThinkingLog({ state }: { state: ThinkState }) {
-  const steps = state.steps ?? DEFAULT_STEPS;
+  const { t, rtl } = useLanguage();
+  const steps = state.steps ?? t.thinkSteps;
   const [open, setOpen] = useState(true);
   const [creep, setCreep] = useState(0);
   const [elapsed, setElapsed] = useState(0);
@@ -50,15 +45,16 @@ export function ThinkingLog({ state }: { state: ThinkState }) {
   const total = steps.length;
   const isLast = state.stage >= total - 1;
   const span = 100 / total;
-  const inner = isLast
-    ? Math.min(0.95, state.chars / 2200)
-    : creep;
+  const inner = isLast ? Math.min(0.95, state.chars / 2200) : creep;
   const percent = state.done
     ? 100
     : Math.min(99, Math.round(stageFloor(state.stage, total) + span * inner));
 
   return (
-    <div className="rounded-2xl border border-border bg-gradient-to-br from-surface to-card/60 p-3 shadow-sm">
+    <div
+      dir={rtl ? "rtl" : "ltr"}
+      className="rounded-2xl border border-border bg-gradient-to-br from-surface to-card/60 p-3 shadow-sm"
+    >
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -77,14 +73,12 @@ export function ThinkingLog({ state }: { state: ThinkState }) {
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-2">
             <span className="text-[13px] font-semibold tracking-tight">
-              {state.done ? "Thinking complete" : "Extended thinking"}
+              {state.done ? t.thinkingComplete : t.extendedThinking}
             </span>
-            <span className="text-[11px] tabular-nums text-muted-foreground">
-              {elapsed}s
-            </span>
+            <span className="text-[11px] tabular-nums text-muted-foreground">{elapsed}s</span>
           </span>
           <span className="mt-0.5 block truncate text-[12px] text-muted-foreground">
-            {state.done ? "Answer grounded in the cited passages" : steps[Math.min(state.stage, total - 1)]}
+            {state.done ? t.groundedNotice : steps[Math.min(state.stage, total - 1)]}
           </span>
         </span>
         <span className="text-[13px] font-semibold tabular-nums text-primary">{percent}%</span>

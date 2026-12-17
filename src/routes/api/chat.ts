@@ -12,24 +12,25 @@ import { contextBlock, systemPrompt } from "@/lib/prompts.server";
 import { userIdFromRequest } from "@/lib/user-db.server";
 import {
   formatContext,
-  formatSchoolContext,
   retrievePassages,
-  retrievePerSchool,
+  type Language,
   type Mode,
   type Passage,
   type School,
 } from "@/lib/retrieval.server";
+import { LANGUAGES } from "@/lib/fiqh-options";
 import { calculateFaraid, faraidSummary, formatF, toNumber, type HeirInput } from "@/lib/faraid";
 import { DEFAULT_ZAKAT_SETTINGS, zakatSummary, type ZakatSettings } from "@/lib/zakat";
 
 type Incoming = {
   mode?: Mode;
   school?: School;
+  language?: Language;
   messages?: { role: "user" | "assistant"; content: string }[];
 };
 
 const MODES: Mode[] = ["fatwa", "faraid", "zakat"];
-const SCHOOLS: School[] = ["general", "shafii", "hanafi", "maliki", "hanbali"];
+const SUPPORTED_LANGUAGES = LANGUAGES.map((l) => l.value);
 
 function jsonError(message: string, status: number) {
   return new Response(JSON.stringify({ error: message }), {
@@ -50,10 +51,16 @@ async function loadZakatSettings(): Promise<ZakatSettings> {
 }
 
 /** Asks the model to pull structured numbers out of the question, for the calculators. */
-async function extractJson(instruction: string, question: string): Promise<Record<string, unknown> | null> {
+async function extractJson(
+  instruction: string,
+  question: string,
+): Promise<Record<string, unknown> | null> {
   try {
     const raw = await completeText([
-      { role: "system", content: `${instruction}\nReply with JSON only — no prose, no code fences.` },
+      {
+        role: "system",
+        content: `${instruction}\nReply with JSON only — no prose, no code fences.`,
+      },
       { role: "user", content: question },
     ]);
     const match = raw.match(/\{[\s\S]*\}/);
@@ -122,14 +129,19 @@ async function logUsage(mode: Mode, school: School, question: string) {
   try {
     if (!process.env["SUPABASE_SERVICE_ROLE_KEY"]) return;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    await supabaseAdmin.from("usage_events").insert({ mode, school, question: question.slice(0, 500) });
+    await supabaseAdmin
+      .from("usage_events")
+      .insert({ mode, school, question: question.slice(0, 500) });
   } catch (error) {
     console.error("Usage logging failed", error);
   }
 }
 
 /** Embeds the cited passages at the head of the stream so the UI can show them in a popup. */
-function prependCitations(stream: ReadableStream<Uint8Array>, passages: Passage[]): ReadableStream<Uint8Array> {
+function prependCitations(
+  stream: ReadableStream<Uint8Array>,
+  passages: Passage[],
+): ReadableStream<Uint8Array> {
   if (passages.length === 0) return stream;
   const citations = passages.map((p, index) => ({
     n: index + 1,
@@ -179,33 +191,27 @@ export const Route = createFileRoute("/api/chat")({
         }
 
         const mode: Mode = MODES.includes(body.mode as Mode) ? (body.mode as Mode) : "fatwa";
-        const school: School = SCHOOLS.includes(body.school as School)
-          ? (body.school as School)
-          : "general";
+        const school: School = "shafii";
+        const language: Language = SUPPORTED_LANGUAGES.includes(body.language as Language)
+          ? (body.language as Language)
+          : "en";
         const history = (body.messages ?? []).filter(
           (m) => typeof m?.content === "string" && m.content.trim().length > 0,
         );
-        const question = [...history].reverse().find((m) => m.role === "user")?.content?.trim();
+        const question = [...history]
+          .reverse()
+          .find((m) => m.role === "user")
+          ?.content?.trim();
         if (!question) return jsonError("Please type a question first.", 400);
 
         try {
-          let context = "";
-          let passages: Passage[] = [];
-
-          if (mode === "fatwa" && school === "general") {
-            const grouped = await retrievePerSchool(question, mode, 4);
-            const formatted = formatSchoolContext(grouped);
-            context = formatted.context;
-            passages = formatted.all;
-          } else {
-            passages = await retrievePassages(question, mode, school, 10);
-            context = formatContext(passages);
-          }
+          const passages: Passage[] = await retrievePassages(question, mode, school, 10);
+          const context = formatContext(passages);
 
           const calculation = await buildCalculationBlock(mode, question);
 
           const messages: ChatMessage[] = [
-            { role: "system", content: systemPrompt(mode, school) },
+            { role: "system", content: systemPrompt(mode, school, language) },
             { role: "system", content: contextBlock(context) },
           ];
           if (calculation) messages.push({ role: "system", content: calculation });
@@ -271,7 +277,10 @@ export const Route = createFileRoute("/api/chat")({
         } catch (error) {
           if (error instanceof AiError) return jsonError(error.message, error.status);
           console.error("Chat failed", error);
-          return jsonError("Something went wrong while preparing the answer. Please try again.", 500);
+          return jsonError(
+            "Something went wrong while preparing the answer. Please try again.",
+            500,
+          );
         }
       },
     },

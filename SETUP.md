@@ -25,8 +25,7 @@ calculators.
 
 ## 2. The backend (database + auth)
 
-The backend is already connected — it is Lovable Cloud, so there is nothing to
-create by hand. It contains:
+The backend is Supabase (Postgres + Auth + Edge Functions + Row-Level Security). It contains:
 
 - `profiles` — one row per user, filled automatically on sign-up
 - `user_roles` + `has_role()` — roles are stored in their own table (never on the
@@ -42,9 +41,10 @@ their own chats, and only admins can write to the library.
 
 ### Email verification
 
-Email sign-up is enabled with verification on. A new user receives a
-confirmation link and cannot sign in until they click it. Google sign-in is also
-enabled and needs no confirmation step.
+Email sign-up requires 6-digit OTP verification. A new user receives a 6-digit
+verification code sent from `shafiefiqhiuac@gmail.com` via the `signup-otp`
+Supabase Edge Function (configured with Gmail SMTP in `public.app_settings`)
+and enters the code on `/auth` to confirm their email and sign in.
 
 ### 2a. The database script (`supabase/schema.sql`) — run it on any backend
 

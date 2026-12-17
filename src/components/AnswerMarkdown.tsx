@@ -3,12 +3,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { BookOpen, TriangleAlert } from "lucide-react";
 
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const ARABIC = /[\u0600-\u06FF]/;
 
@@ -28,9 +23,6 @@ const CITATION_RE = /<!--citations:([A-Za-z0-9+/=]+)-->\s*/;
 const SCHOOL_NAMES: Record<string, string> = {
   general: "General",
   shafii: "Shafi'i (الشافعي)",
-  hanafi: "Hanafi (الحنفي)",
-  maliki: "Maliki (المالكي)",
-  hanbali: "Hanbali (الحنبلي)",
 };
 
 function decodeBase64(value: string): string {
@@ -106,7 +98,10 @@ export function AnswerMarkdown({ content }: { content: string }) {
     return map;
   }, [citations]);
 
-  const prepared = useMemo(() => (citations.length ? linkifyCitations(body) : body), [body, citations]);
+  const prepared = useMemo(
+    () => (citations.length ? linkifyCitations(body) : body),
+    [body, citations],
+  );
 
   return (
     <div className="answer text-[0.95rem] text-foreground">
@@ -123,7 +118,9 @@ export function AnswerMarkdown({ content }: { content: string }) {
               <p>{children}</p>
             ),
           a: ({ href, children }) => {
-            const cite = href?.startsWith("#cite-") ? byNumber.get(Number(href.slice(6))) : undefined;
+            const cite = href?.startsWith("#cite-")
+              ? byNumber.get(Number(href.slice(6)))
+              : undefined;
             if (cite) {
               return (
                 <button

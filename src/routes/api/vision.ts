@@ -1,20 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { AiError, completeText, streamVisionAnswer } from "@/lib/ai.server";
+import { LANGUAGES, type Language } from "@/lib/fiqh-options";
 import { contextBlock, systemPrompt } from "@/lib/prompts.server";
-import {
-  formatContext,
-  retrievePassages,
-  type School,
-} from "@/lib/retrieval.server";
+import { formatContext, retrievePassages, type School } from "@/lib/retrieval.server";
 
 type Incoming = {
   school?: School;
+  language?: Language;
   question?: string;
   image?: string; // data URL
 };
 
-const SCHOOLS: School[] = ["general", "shafii", "hanafi", "maliki", "hanbali"];
+const SUPPORTED_LANGUAGES = LANGUAGES.map((l) => l.value);
 
 function jsonError(message: string, status: number) {
   return new Response(JSON.stringify({ error: message }), {
@@ -52,9 +50,10 @@ export const Route = createFileRoute("/api/vision")({
           return jsonError("Invalid request body.", 400);
         }
 
-        const school: School = SCHOOLS.includes(body.school as School)
-          ? (body.school as School)
-          : "general";
+        const school: School = "shafii";
+        const language: Language = SUPPORTED_LANGUAGES.includes(body.language as Language)
+          ? (body.language as Language)
+          : "en";
         const question = (body.question ?? "").trim();
         if (!question) return jsonError("Please type what you want to ask about the photo.", 400);
 
@@ -90,7 +89,7 @@ export const Route = createFileRoute("/api/vision")({
           const passages = await retrievePassages(question, "fatwa", school, 8);
           const context = formatContext(passages);
 
-          const system = `${systemPrompt("fatwa", school)}
+          const system = `${systemPrompt("fatwa", school, language)}
 
 MODE ADDITION: Photo question.
 - A photograph is attached. Describe briefly and factually only what is relevant to the ruling (object, material, wording, ingredients, dress, animal, document), then give the ruling.

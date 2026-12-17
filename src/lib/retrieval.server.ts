@@ -1,19 +1,13 @@
-/** Server-only retrieval over the uploaded kithabs. */
+/** Server-only retrieval over the uploaded Shafi'i kithabs. */
 import { embedText } from "./ai.server";
 import { publicDb } from "./db.server";
+import type { Language, Mode, School } from "./fiqh-options";
 
-export type School = "general" | "shafii" | "hanafi" | "maliki" | "hanbali";
-export type Mode = "fatwa" | "faraid" | "zakat";
+export type { Language, Mode, School };
 
 export const SCHOOL_LABELS: Record<School, { en: string; ar: string }> = {
-  general: { en: "General (all four schools)", ar: "عام" },
   shafii: { en: "Shafi'i school", ar: "المذهب الشافعي" },
-  hanafi: { en: "Hanafi school", ar: "المذهب الحنفي" },
-  maliki: { en: "Maliki school", ar: "المذهب المالكي" },
-  hanbali: { en: "Hanbali school", ar: "المذهب الحنبلي" },
 };
-
-export const FOUR_SCHOOLS: School[] = ["shafii", "hanafi", "maliki", "hanbali"];
 
 export type Passage = {
   id: string;
@@ -28,19 +22,19 @@ export type Passage = {
   score: number;
 };
 
-function schoolFilter(school: School): string[] {
-  return school === "general" ? [...FOUR_SCHOOLS, "general"] : [school, "general"];
+function schoolFilter(): string[] {
+  return ["shafii", "general"];
 }
 
 function topicFilter(mode: Mode): string[] {
   return [mode, "general"];
 }
 
-/** Hybrid (semantic + Arabic full-text) retrieval, filtered by school and mode. */
+/** Hybrid (semantic + Arabic full-text) retrieval, filtered to Shafi'i texts and mode. */
 export async function retrievePassages(
   question: string,
   mode: Mode,
-  school: School,
+  _school: School = "shafii",
   limit = 10,
 ): Promise<Passage[]> {
   const db = publicDb();
@@ -54,7 +48,7 @@ export async function retrievePassages(
   const { data, error } = await db.rpc("match_book_passages", {
     query_embedding: (embedding ?? new Array(3072).fill(0)) as unknown as string,
     query_text: question,
-    p_schools: schoolFilter(school),
+    p_schools: schoolFilter(),
     p_topics: topicFilter(mode),
     match_count: limit,
   });
@@ -64,20 +58,6 @@ export async function retrievePassages(
     return [];
   }
   return (data ?? []) as unknown as Passage[];
-}
-
-/** For "General" fatwas: retrieve per school so every madhhab is represented. */
-export async function retrievePerSchool(
-  question: string,
-  mode: Mode,
-  perSchool = 4,
-): Promise<Record<School, Passage[]>> {
-  const entries = await Promise.all(
-    FOUR_SCHOOLS.map(async (s) => [s, await retrievePassages(question, mode, s, perSchool)] as const),
-  );
-  const result = Object.fromEntries(entries) as Record<School, Passage[]>;
-  result.general = [];
-  return result;
 }
 
 export function formatContext(passages: Passage[], offset = 0): string {
@@ -96,24 +76,4 @@ export function formatContext(passages: Passage[], offset = 0): string {
       return `${header}\nPassage (original text):\n${p.content}`;
     })
     .join("\n\n");
-}
-
-/** Builds the comparative context for "General" fatwas, grouped per school. */
-export function formatSchoolContext(grouped: Record<School, Passage[]>): {
-  context: string;
-  all: Passage[];
-} {
-  const all: Passage[] = [];
-  const blocks: string[] = [];
-  for (const school of FOUR_SCHOOLS) {
-    const passages = grouped[school] ?? [];
-    const label = SCHOOL_LABELS[school];
-    if (passages.length === 0) {
-      blocks.push(`### ${label.en} (${label.ar})\nNo passage found in the uploaded library.`);
-      continue;
-    }
-    blocks.push(`### ${label.en} (${label.ar})\n${formatContext(passages, all.length)}`);
-    all.push(...passages);
-  }
-  return { context: blocks.join("\n\n"), all };
 }

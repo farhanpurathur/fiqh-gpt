@@ -4,7 +4,6 @@ import { AppShell } from "@/components/AppShell";
 import { ChatView } from "@/components/ChatView";
 import { MODES, type Mode } from "@/lib/fiqh-options";
 
-
 export const Route = createFileRoute("/")({
   validateSearch: (
     search: Record<string, unknown>,
@@ -18,14 +17,13 @@ export const Route = createFileRoute("/")({
     return out;
   },
 
-
   head: () => ({
     meta: [
       { title: "FiqhGPT — Mas'ala, Faraid and Zakat answered from the kithabs" },
       {
         name: "description",
         content:
-          "Ask fiqh questions and get answers grounded in uploaded Arabic kithabs, with Shafi'i, Hanafi, Maliki and Hanbali positions, inheritance shares and zakat calculations.",
+          "Ask fiqh questions and get answers grounded in uploaded Arabic Shafi'i kithabs, with inheritance shares and zakat calculations.",
       },
       { property: "og:title", content: "FiqhGPT — Mas'ala, Faraid and Zakat assistant" },
       {
@@ -48,6 +46,5 @@ function Home() {
         initialMode={mode ?? "fatwa"}
       />
     </AppShell>
-
   );
 }

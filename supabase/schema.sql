@@ -278,6 +278,16 @@ CREATE TABLE IF NOT EXISTS public.app_settings (
   updated_by uuid
 );
 
+CREATE TABLE IF NOT EXISTS public.signup_otps (
+  email text PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  otp_hash text NOT NULL,
+  attempts integer NOT NULL DEFAULT 0,
+  expires_at timestamptz NOT NULL,
+  last_sent_at timestamptz NOT NULL DEFAULT now(),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
 -- 5. Indexes ----------------------------------------------------------
 CREATE INDEX IF NOT EXISTS messages_conversation_idx
   ON public.messages (conversation_id, created_at);
@@ -371,6 +381,9 @@ GRANT ALL ON public.zakat_settings   TO service_role;
 GRANT ALL ON public.usage_events     TO service_role;
 GRANT ALL ON public.council_requests TO service_role;
 GRANT ALL ON public.app_settings     TO service_role;
+REVOKE ALL ON TABLE public.app_settings FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.signup_otps  FROM PUBLIC, anon, authenticated;
+GRANT ALL ON public.signup_otps      TO service_role;
 
 -- 8. Row level security -----------------------------------------------
 ALTER TABLE public.profiles         ENABLE ROW LEVEL SECURITY;
@@ -384,6 +397,7 @@ ALTER TABLE public.zakat_settings   ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.usage_events     ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.council_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.app_settings     ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.signup_otps      ENABLE ROW LEVEL SECURITY;
 
 -- Policies are dropped first so the script can be re-run safely.
 DROP POLICY IF EXISTS profiles_own_select ON public.profiles;
