@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUp,
   ArrowUpRight,
+  AtSign,
   BookOpen,
   Building2,
   Camera,
@@ -25,7 +26,7 @@ import {
   X,
 } from "lucide-react";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { AnswerMarkdown, parseAnswer, parseOutsideFlag } from "@/components/AnswerMarkdown";
@@ -63,6 +64,7 @@ import { FirmPickerDialog } from "@/components/FirmPickerDialog";
 import { ResearchCard } from "@/components/ResearchCard";
 import { isContemporaryFiqh } from "@/lib/contemporary";
 import type { Firm } from "@/lib/firm.functions";
+import { listPublicBooks, type PublicBook } from "@/lib/library.functions";
 
 /** Marks that this browser has already been shown the photo-feature ad. */
 const PHOTO_AD_KEY = "fiqhgpt.photo-ad-seen";
@@ -97,6 +99,19 @@ export function ChatView({
   const persistMessages = useServerFn(saveMessages);
   const fetchMemoryState = useServerFn(getMemoryState);
   const updateConsent = useServerFn(setMemoryConsent);
+  const fetchBooks = useServerFn(listPublicBooks);
+
+  const booksQuery = useQuery({
+    queryKey: ["public-books"],
+    queryFn: () => fetchBooks(),
+  });
+  const books = useMemo(
+    () =>
+      [...(booksQuery.data ?? [])].sort(
+        (a, b) => (a.status === "ready" ? 0 : 1) - (b.status === "ready" ? 0 : 1),
+      ),
+    [booksQuery.data],
+  );
 
   // Personal intelligence: load consent flag + stored facts for signed-in users.
   const memoryQuery = useQuery({
@@ -137,6 +152,84 @@ export function ChatView({
   const [showPhotoAd, setShowPhotoAd] = useState(false);
   const [dictating, setDictating] = useState(false);
   const [think, setThink] = useState<ThinkState | null>(null);
+  const [selectedBooks, setSelectedBooks] = useState<PublicBook[]>([]);
+  const [mentionState, setMentionState] = useState<{
+    start: number;
+    end: number;
+    query: string;
+  } | null>(null);
+  const [mentionIndex, setMentionIndex] = useState(0);
+
+  const mentionCandidates = useMemo(() => {
+    if (!mentionState) return [];
+    const q = mentionState.query.trim().toLowerCase();
+    if (!q) return books;
+    return books.filter(
+      (book) =>
+        book.title.toLowerCase().includes(q) ||
+        (book.title_arabic?.toLowerCase().includes(q) ?? false) ||
+        (book.author?.toLowerCase().includes(q) ?? false),
+    );
+  }, [books, mentionState]);
+
+  function updateMentionFromCursor(value: string, cursor: number | null) {
+    const pos = cursor ?? value.length;
+    const before = value.slice(0, pos);
+    const match = before.match(/(?:^|\s)@([^\n@]{0,40})$/);
+    if (!match) {
+      setMentionState(null);
+      return;
+    }
+    const query = match[1] ?? "";
+    const start = pos - query.length - 1;
+    setMentionState({ start, end: pos, query });
+    setMentionIndex(0);
+  }
+
+  function selectMentionBook(book: PublicBook) {
+    setSelectedBooks((prev) => {
+      if (prev.some((b) => b.id === book.id)) return prev;
+      if (prev.length >= 5) {
+        toast.error("You can mention up to 5 kithabs per question.");
+        return prev;
+      }
+      return [...prev, book];
+    });
+    if (mentionState) {
+      const before = input.slice(0, mentionState.start);
+      const after = input.slice(mentionState.end);
+      const next = `${before}${after.replace(/^\s+/, "")}`.replace(/\s{2,}/g, " ");
+      setInput(next);
+    }
+    setMentionState(null);
+    setMentionIndex(0);
+    requestAnimationFrame(() => {
+      resizeTextarea();
+      textareaRef.current?.focus();
+    });
+  }
+
+  function openMentionPicker() {
+    if (mentionState) {
+      setMentionState(null);
+      textareaRef.current?.focus();
+      return;
+    }
+    const needsSpace = input.length > 0 && !/\s$/.test(input);
+    const next = `${input}${needsSpace ? " " : ""}@`;
+    const start = next.length - 1;
+    setInput(next);
+    setMentionState({ start, end: next.length, query: "" });
+    setMentionIndex(0);
+    requestAnimationFrame(() => {
+      resizeTextarea();
+      const el = textareaRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(next.length, next.length);
+      }
+    });
+  }
   const [transcribing, setTranscribing] = useState(false);
   const recorderRef = useRef<DictationRecorder | null>(null);
 
@@ -336,13 +429,21 @@ export function ChatView({
       return;
     }
 
+    const activeBooks = selectedBooks;
+    const bookIds = activeBooks.map((b) => b.id);
+    const displayQuestion = activeBooks.length
+      ? `${activeBooks.map((b) => `@${b.title}`).join(" ")} ${question}`
+      : question;
+
     const history: ChatMessage[] = [
       ...messages,
-      { role: "user", content: question, image: attached.dataUrl },
+      { role: "user", content: displayQuestion, image: attached.dataUrl },
     ];
     setMessages([...history, { role: "assistant", content: "" }]);
     setInput("");
     setPhoto(null);
+    setSelectedBooks([]);
+    setMentionState(null);
     setBusy(true);
     setThink({
       stage: 0,
@@ -359,7 +460,13 @@ export function ChatView({
       const response = await fetch("/api/vision", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ school, language: lang, question, image: attached.dataUrl }),
+        body: JSON.stringify({
+          school,
+          language: lang,
+          bookIds,
+          question,
+          image: attached.dataUrl,
+        }),
         signal: controller.signal,
       });
 
@@ -399,10 +506,10 @@ export function ChatView({
           data: {
             conversationId: id,
             messages: [
-              { role: "user", content: `[Photo question] ${question}` },
+              { role: "user", content: `[Photo question] ${displayQuestion}` },
               { role: "assistant", content: answer },
             ],
-            ...(conversationId ? {} : { title: question.slice(0, 80) }),
+            ...(conversationId ? {} : { title: displayQuestion.slice(0, 80) }),
           },
         });
         await queryClient.invalidateQueries({ queryKey: ["conversations"] });
@@ -419,6 +526,7 @@ export function ChatView({
         setMessages(messages);
         setInput(question);
         setPhoto(attached);
+        setSelectedBooks(activeBooks);
       }
     } finally {
       abortRef.current = null;
@@ -500,13 +608,22 @@ export function ChatView({
       setClarifying(false);
     }
 
-    const history = [...base, { role: "user" as const, content: question }];
+    const activeBooks = selectedBooks;
+    const bookIds = activeBooks.map((b) => b.id);
+    const displayQuestion = activeBooks.length
+      ? `${activeBooks.map((b) => `@${b.title}`).join(" ")} ${question}`
+      : question;
+
+    const apiHistory = [...base, { role: "user" as const, content: question }];
+    const history = [...base, { role: "user" as const, content: displayQuestion }];
     setPendingTravel(null);
     setPendingClarify(null);
     setPendingFatwa(null);
     setPendingResearch(null);
     setMessages([...history, { role: "assistant", content: "" }]);
     setInput("");
+    setSelectedBooks([]);
+    setMentionState(null);
     setBusy(true);
     setThink({ stage: 0, chars: 0 });
     requestAnimationFrame(resizeTextarea);
@@ -527,7 +644,13 @@ export function ChatView({
           "content-type": "application/json",
           ...(token ? { authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ mode: askMode, school, language: lang, messages: history }),
+        body: JSON.stringify({
+          mode: askMode,
+          school,
+          language: lang,
+          bookIds,
+          messages: apiHistory,
+        }),
         signal: controller.signal,
       });
 
@@ -562,7 +685,7 @@ export function ChatView({
         let id = conversationId;
         if (!id) {
           const created = await newConversation({
-            data: { mode: askMode, school, title: question.slice(0, 80) },
+            data: { mode: askMode, school, title: displayQuestion.slice(0, 80) },
           });
           id = created.id;
         }
@@ -570,10 +693,10 @@ export function ChatView({
           data: {
             conversationId: id,
             messages: [
-              { role: "user", content: question },
+              { role: "user", content: displayQuestion },
               { role: "assistant", content: answer },
             ],
-            ...(conversationId ? {} : { title: question.slice(0, 80) }),
+            ...(conversationId ? {} : { title: displayQuestion.slice(0, 80) }),
           },
         });
         await queryClient.invalidateQueries({ queryKey: ["conversations"] });
@@ -589,6 +712,7 @@ export function ChatView({
         toast.error((error as Error).message);
         setMessages(history);
         setInput(question);
+        setSelectedBooks(activeBooks);
       }
     } finally {
       abortRef.current = null;
@@ -986,7 +1110,98 @@ export function ChatView({
             </div>
           ) : null}
 
-          <div className="flex flex-col gap-1.5 rounded-2xl border border-border bg-card p-2.5 shadow-sm focus-within:border-primary/60">
+          <div className="relative flex flex-col gap-1.5 rounded-2xl border border-border bg-card p-2.5 shadow-sm focus-within:border-primary/60">
+            {mentionState ? (
+              <div
+                role="listbox"
+                aria-label={t.mentionBooksTitle}
+                className="absolute bottom-full left-0 right-0 z-30 mb-2 overflow-hidden rounded-2xl border border-border bg-popover p-1.5 shadow-lg"
+              >
+                <div className="flex items-center justify-between px-2.5 py-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                  <span>{t.mentionBooksTitle}</span>
+                  <span className="normal-case tracking-normal opacity-80">{t.selectBookHint}</span>
+                </div>
+                {booksQuery.isLoading ? (
+                  <div className="flex items-center gap-2 px-3 py-3 text-[13px] text-muted-foreground">
+                    <Loader2 className="size-3.5 animate-spin" />
+                    <span>Loading kithabs…</span>
+                  </div>
+                ) : mentionCandidates.length === 0 ? (
+                  <p className="px-3 py-2.5 text-[13px] text-muted-foreground">
+                    {t.mentionBooksEmpty}
+                  </p>
+                ) : (
+                  <div className="max-h-60 overflow-y-auto">
+                    {mentionCandidates.map((book, idx) => {
+                      const alreadySelected = selectedBooks.some((b) => b.id === book.id);
+                      const highlighted =
+                        idx === Math.min(mentionIndex, mentionCandidates.length - 1);
+                      return (
+                        <button
+                          key={book.id}
+                          type="button"
+                          role="option"
+                          aria-selected={highlighted}
+                          onMouseDown={(event) => {
+                            event.preventDefault();
+                            selectMentionBook(book);
+                          }}
+                          className={cn(
+                            "flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-start transition-colors",
+                            highlighted ? "bg-accent text-accent-foreground" : "hover:bg-accent/60",
+                          )}
+                        >
+                          <BookOpen className="size-4 shrink-0 text-primary" />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              <span className="truncate text-[13px] font-medium">{book.title}</span>
+                              {book.title_arabic ? (
+                                <span className="truncate font-arabic text-[12px] text-muted-foreground">
+                                  {book.title_arabic}
+                                </span>
+                              ) : null}
+                            </div>
+                            <p className="truncate text-[11.5px] text-muted-foreground">
+                              {[book.author, book.status !== "ready" ? book.status : null]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </p>
+                          </div>
+                          {alreadySelected ? (
+                            <Check className="size-4 shrink-0 text-primary" />
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : null}
+
+            {selectedBooks.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-1.5 px-1 pt-0.5">
+                {selectedBooks.map((book) => (
+                  <span
+                    key={book.id}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-[12px] font-medium text-primary"
+                  >
+                    <BookOpen className="size-3 shrink-0" />
+                    <span className="max-w-[200px] truncate">@{book.title}</span>
+                    <button
+                      type="button"
+                      aria-label={`${t.removeBookLabel}: ${book.title}`}
+                      onClick={() =>
+                        setSelectedBooks((prev) => prev.filter((item) => item.id !== book.id))
+                      }
+                      className="rounded-full p-0.5 transition-colors hover:bg-primary/20"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            ) : null}
+
             {dictating ? (
               <DictationWave getLevels={getMicLevels} />
             ) : (
@@ -997,10 +1212,42 @@ export function ChatView({
                 dir="auto"
                 placeholder={photo ? t.photoPlaceholder : t.askPlaceholder(activeMode.label)}
                 onChange={(event) => {
-                  setInput(event.target.value);
+                  const val = event.target.value;
+                  setInput(val);
+                  updateMentionFromCursor(val, event.target.selectionStart);
                   resizeTextarea();
                 }}
                 onKeyDown={(event) => {
+                  if (mentionState) {
+                    if (event.key === "ArrowDown" && mentionCandidates.length > 0) {
+                      event.preventDefault();
+                      setMentionIndex((i) => (i + 1) % mentionCandidates.length);
+                      return;
+                    }
+                    if (event.key === "ArrowUp" && mentionCandidates.length > 0) {
+                      event.preventDefault();
+                      setMentionIndex(
+                        (i) => (i - 1 + mentionCandidates.length) % mentionCandidates.length,
+                      );
+                      return;
+                    }
+                    if (
+                      (event.key === "Enter" || event.key === "Tab") &&
+                      !event.shiftKey &&
+                      mentionCandidates.length > 0
+                    ) {
+                      event.preventDefault();
+                      const chosen =
+                        mentionCandidates[Math.min(mentionIndex, mentionCandidates.length - 1)];
+                      if (chosen) selectMentionBook(chosen);
+                      return;
+                    }
+                    if (event.key === "Escape") {
+                      event.preventDefault();
+                      setMentionState(null);
+                      return;
+                    }
+                  }
                   if (event.key === "Enter" && !event.shiftKey) {
                     event.preventDefault();
                     submitComposer();
@@ -1095,6 +1342,18 @@ export function ChatView({
                     })}
                   </DropdownMenuContent>
                 </DropdownMenu>
+
+                <Button
+                  type="button"
+                  size="icon"
+                  variant={mentionState ? "secondary" : "ghost"}
+                  className="size-8 rounded-full"
+                  aria-label={t.mentionBooksTitle}
+                  title={t.selectBookHint}
+                  onClick={openMentionPicker}
+                >
+                  <AtSign className="size-4" />
+                </Button>
               </div>
 
               <div className="flex items-center gap-1">

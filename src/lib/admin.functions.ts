@@ -229,20 +229,28 @@ export const indexNextBatch = createServerFn({ method: "POST" })
       }
 
       if (idsToUpdate.length > 0) {
-        const { data: updatedCount, error: rpcError } = await (
-          context.supabase as unknown as {
-            rpc: (
-              fn: string,
-              args: Record<string, unknown>,
-            ) => Promise<{ data: number | null; error: { message: string } | null }>;
-          }
-        ).rpc("batch_update_passage_embeddings", {
-          p_ids: idsToUpdate,
-          p_embeddings: vectorsToUpdate,
-        });
+        const writer = process.env["SUPABASE_SERVICE_ROLE_KEY"]
+          ? (await import("@/integrations/supabase/client.server")).supabaseAdmin
+          : context.supabase;
+        const rpcClient = writer as unknown as {
+          rpc: (
+            fn: string,
+            args: Record<string, unknown>,
+          ) => Promise<{ data: number | null; error: { message: string } | null }>;
+        };
 
-        if (rpcError) throw new Error(rpcError.message);
-        embedded = updatedCount ?? idsToUpdate.length;
+        // Write 25 vectors per RPC call so Postgres never approaches statement timeout.
+        for (let i = 0; i < idsToUpdate.length; i += 25) {
+          const { data: updatedCount, error: rpcError } = await rpcClient.rpc(
+            "batch_update_passage_embeddings",
+            {
+              p_ids: idsToUpdate.slice(i, i + 25),
+              p_embeddings: vectorsToUpdate.slice(i, i + 25),
+            },
+          );
+          if (rpcError) throw new Error(rpcError.message);
+          embedded += updatedCount ?? Math.min(25, idsToUpdate.length - i);
+        }
       }
     } catch (error) {
       const message = (error as Error).message;

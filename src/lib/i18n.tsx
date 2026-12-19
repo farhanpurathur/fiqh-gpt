@@ -71,6 +71,12 @@ export type UiCopy = {
   masalaTipsTitle: string;
   masalaTipsDesc: string;
   masalaTipsList: string[];
+
+  // Book mentions
+  mentionBooksTitle: string;
+  mentionBooksEmpty: string;
+  removeBookLabel: string;
+  selectBookHint: string;
   faraidTipsTitle: string;
   faraidTipsDesc: string;
   zakatTipsTitle: string;
@@ -184,11 +190,16 @@ const COPY: Record<Language, UiCopy> = {
     masalaTipsDesc: "The more precise the question, the more precise the Shafi'i ruling.",
     masalaTipsList: [
       "You can ask questions in English, Arabic, or with Arabic fiqh terms.",
+      "Type @ in the chat box to mention and select a specific kithab (e.g. @Fathul Mueen) to retrieve rulings directly from it.",
       "Describe the situation clearly — who, what, when, and where it happened.",
       "Mention anything that changes the ruling: travel, illness, a contract, or an oath.",
       "Ask one question at a time so the answer stays focused with its citations.",
       "If the library has no passage on your case, send it to the mas'ala council from the sidebar.",
     ],
+    mentionBooksTitle: "Select a kithab",
+    mentionBooksEmpty: "No matching kithab found",
+    removeBookLabel: "Remove selected kithab",
+    selectBookHint: "Type @ to focus a kithab",
     faraidTipsTitle: "Faraid tips — heirs and their portions",
     faraidTipsDesc:
       "Tell the assistant every surviving relative and the value of the estate, and it will work out the shares.",
@@ -307,11 +318,16 @@ const COPY: Record<Language, UiCopy> = {
     masalaTipsDesc: "كلما كان السؤال أدق كانت الفتوى أدق.",
     masalaTipsList: [
       "يمكنك طرح السؤال بالعربية أو بالإنجليزية وستصلك الإجابة باللغة المختارة.",
+      "اكتب @ في مربع المحادثة للإشارة إلى كتاب محدد واختياره ليُستخرج الجواب منه مباشرة.",
       "صف الواقعة بدقة: من، وماذا، ومتى، وأين.",
       "اذكر ما قد يغيّر الحكم كالسفر أو المرض أو العقد أو اليمين.",
       "اطرح مسألة واحدة في كل سؤال لتكون الإجابة مركزة وموثقة.",
       "إذا لم يغطّ الكتاب مسألتك فأحلها إلى مجلس الإفتاء من القائمة الجانبية.",
     ],
+    mentionBooksTitle: "اختر كتابًا",
+    mentionBooksEmpty: "لا يوجد كتاب مطابق",
+    removeBookLabel: "إزالة الكتاب المختار",
+    selectBookHint: "اكتب @ لاختيار كتاب",
     faraidTipsTitle: "إرشادات الفرائض — الورثة وأنصبتهم",
     faraidTipsDesc: "اذكر جميع الورثة الأحياء وقيمة التركة لحساب الأنصبة بدقة.",
     zakatTipsTitle: "إرشادات الزكاة — الأموال الزكوية",
@@ -427,11 +443,16 @@ const COPY: Record<Language, UiCopy> = {
     masalaTipsDesc: "ചോദ്യം വ്യക്തമാകുംതോറും വിധിയും കൃത്യമാകും.",
     masalaTipsList: [
       "നിങ്ങൾക്ക് ഇംഗ്ലീഷിലോ അറബിയിലോ മലയാളത്തിലോ ചോദിക്കാം; തിരഞ്ഞെടുത്ത ഭാഷയിൽ ഉത്തരം ലഭിക്കും.",
+      "ഒരു പ്രത്യേക കിതാബിൽ നിന്ന് മാത്രം മറുപടി ലഭിക്കാൻ ചാറ്റ് ബോക്സിൽ @ ടൈപ്പ് ചെയ്ത് ആ കിതാബ് തിരഞ്ഞെടുക്കുക.",
       "സാഹചര്യം വ്യക്തമായി വിവരിക്കുക — ആര്, എന്ത്, എപ്പോൾ, എവിടെ.",
       "യാത്ര, രോഗം, കരാർ, നേർച്ച തുടങ്ങിയവ വിധിയെ മാറ്റുമെങ്കിൽ അതും പറയുക.",
       "ഓരോ തവണയും ഒരു ചോദ്യം ചോദിച്ചാൽ വ്യക്തമായ തെളിവുകളോടെ ഉത്തരം ലഭിക്കും.",
       "കിതാബിൽ ഉത്തരം ലഭിച്ചില്ലെങ്കിൽ സൈഡ്‌ബാറിലെ കൗൺസിലിലേക്ക് അയക്കുക.",
     ],
+    mentionBooksTitle: "ഒരു കിതാബ് തിരഞ്ഞെടുക്കുക",
+    mentionBooksEmpty: "യോജിക്കുന്ന കിതാബ് കണ്ടെത്തിയില്ല",
+    removeBookLabel: "തിരഞ്ഞെടുത്ത കിതാബ് നീക്കം ചെയ്യുക",
+    selectBookHint: "കിതാബ് തിരഞ്ഞെടുക്കാൻ @ ടൈപ്പ് ചെയ്യുക",
     faraidTipsTitle: "ഫറാഇദ് സൂചനകൾ — അവകാശികളും ഓഹരികളും",
     faraidTipsDesc: "ജീവിച്ചിരിക്കുന്ന എല്ലാ അവകാശികളെയും സ്വത്തിന്റെ മൂല്യവും നൽകുക.",
     zakatTipsTitle: "സകാത്ത് സൂചനകൾ",
@@ -546,11 +567,16 @@ const COPY: Record<Language, UiCopy> = {
     masalaTipsDesc: "سوال جتنا واضح ہوگا، جواب اتنا ہی درست ہوگا۔",
     masalaTipsList: [
       "آپ انگریزی یا عربی میں سوال پوچھ سکتے ہیں؛ جواب منتخب زبان میں ملے گا۔",
+      "کسی خاص کتاب سے جواب حاصل کرنے کے لیے چیٹ باکس میں @ لکھ کر کتاب منتخب کریں۔",
       "صورتِ حال مکمل واضح کریں — کون، کیا، کب اور کہاں۔",
       "سفر، بیماری، معاہدہ یا قسم جیسی تفصیلات ضرور لکھیں۔",
       "ایک وقت میں ایک سوال پوچھیں تاکہ حوالوں کے ساتھ واضح جواب ملے۔",
       "اگر کتاب میں جواب نہ ملے تو سائیڈبار سے فتویٰ کونسل کو ارسال کریں۔",
     ],
+    mentionBooksTitle: "کتاب منتخب کریں",
+    mentionBooksEmpty: "کوئی موزوں کتاب نہیں ملی",
+    removeBookLabel: "منتخب کتاب ہٹائیں",
+    selectBookHint: "کتاب منتخب کرنے کے لیے @ لکھیں",
     faraidTipsTitle: "فرائض کی رہنمائی — ورثاء اور حصے",
     faraidTipsDesc: "تمام زندہ ورثاء اور کل ترکہ کی مالیت بتائیں۔",
     zakatTipsTitle: "زکوٰۃ کی رہنمائی",

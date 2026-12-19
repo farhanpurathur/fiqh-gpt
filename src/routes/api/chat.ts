@@ -26,6 +26,7 @@ type Incoming = {
   mode?: Mode;
   school?: School;
   language?: Language;
+  bookIds?: string[];
   messages?: { role: "user" | "assistant"; content: string }[];
 };
 
@@ -195,6 +196,9 @@ export const Route = createFileRoute("/api/chat")({
         const language: Language = SUPPORTED_LANGUAGES.includes(body.language as Language)
           ? (body.language as Language)
           : "en";
+        const bookIds = Array.isArray(body.bookIds)
+          ? body.bookIds.filter((id): id is string => typeof id === "string").slice(0, 5)
+          : [];
         const history = (body.messages ?? []).filter(
           (m) => typeof m?.content === "string" && m.content.trim().length > 0,
         );
@@ -205,14 +209,14 @@ export const Route = createFileRoute("/api/chat")({
         if (!question) return jsonError("Please type a question first.", 400);
 
         try {
-          const passages: Passage[] = await retrievePassages(question, mode, school, 10);
+          const passages: Passage[] = await retrievePassages(question, mode, school, 10, bookIds);
           const context = formatContext(passages);
 
           const calculation = await buildCalculationBlock(mode, question);
 
           const messages: ChatMessage[] = [
             { role: "system", content: systemPrompt(mode, school, language) },
-            { role: "system", content: contextBlock(context) },
+            { role: "system", content: contextBlock(context, bookIds.length > 0) },
           ];
           if (calculation) messages.push({ role: "system", content: calculation });
 

@@ -30,12 +30,13 @@ function topicFilter(mode: Mode): string[] {
   return [mode, "general"];
 }
 
-/** Hybrid (semantic + Arabic full-text) retrieval, filtered to Shafi'i texts and mode. */
+/** Hybrid (semantic + Arabic full-text) retrieval, filtered to Shafi'i texts, mode, and optional @-mentioned books. */
 export async function retrievePassages(
   question: string,
   mode: Mode,
   _school: School = "shafii",
   limit = 10,
+  bookIds?: string[],
 ): Promise<Passage[]> {
   const db = publicDb();
   let embedding: number[] | null = null;
@@ -45,12 +46,14 @@ export async function retrievePassages(
     console.error("Embedding for retrieval failed", error);
   }
 
+  const cleanBookIds = (bookIds ?? []).filter((id) => /^[0-9a-f-]{36}$/i.test(id));
   const { data, error } = await db.rpc("match_book_passages", {
     query_embedding: (embedding ?? new Array(3072).fill(0)) as unknown as string,
     query_text: question,
     p_schools: schoolFilter(),
     p_topics: topicFilter(mode),
     match_count: limit,
+    ...(cleanBookIds.length > 0 ? { p_book_ids: cleanBookIds } : {}),
   });
 
   if (error) {

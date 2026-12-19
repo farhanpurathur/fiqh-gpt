@@ -672,6 +672,7 @@ RETURNS integer
 LANGUAGE plpgsql
 SECURITY INVOKER
 SET search_path = public, extensions
+SET statement_timeout = '60s'
 AS $$
 DECLARE
   updated_count integer;
@@ -702,12 +703,15 @@ REVOKE ALL ON FUNCTION public.handle_new_user() FROM PUBLIC, anon, authenticated
 REVOKE ALL ON FUNCTION public.touch_personal_memory() FROM PUBLIC, anon, authenticated;
 
 -- 9. Hybrid Arabic search ---------------------------------------------
+DROP FUNCTION IF EXISTS public.match_book_passages(extensions.vector, text, text[], text[], integer);
+
 CREATE OR REPLACE FUNCTION public.match_book_passages(
   query_embedding extensions.vector,
   query_text text,
   p_schools text[],
   p_topics text[],
-  match_count integer DEFAULT 8
+  match_count integer DEFAULT 8,
+  p_book_ids uuid[] DEFAULT NULL
 )
 RETURNS TABLE (
   id uuid, book_id uuid, book_title text, book_author text, school text,
@@ -723,6 +727,7 @@ AS $$
     WHERE p.embedding IS NOT NULL
       AND (p_schools IS NULL OR p.school = ANY (p_schools))
       AND (p_topics  IS NULL OR p.topic  = ANY (p_topics))
+      AND (p_book_ids IS NULL OR p.book_id = ANY (p_book_ids))
     ORDER BY p.embedding::extensions.halfvec(3072) <=> query_embedding::extensions.halfvec(3072)
     LIMIT match_count * 4
   ),
@@ -735,6 +740,7 @@ AS $$
       AND to_tsvector('simple', p.content_norm) @@ plainto_tsquery('simple', (SELECT nq FROM q))
       AND (p_schools IS NULL OR p.school = ANY (p_schools))
       AND (p_topics  IS NULL OR p.topic  = ANY (p_topics))
+      AND (p_book_ids IS NULL OR p.book_id = ANY (p_book_ids))
     ORDER BY s DESC
     LIMIT match_count * 4
   ),

@@ -91,7 +91,7 @@ function Auth() {
         setOtp("");
         setAwaitingOtp(true);
         setResendCooldown(30);
-        toast.success(`Verification code sent to ${cleanEmail}`);
+        toast.success(`Verification code sent to ${cleanEmail}. Check your spam folder too.`);
       } else {
         const { error } = await supabase.auth.signInWithPassword({
           email: cleanEmail,
@@ -104,7 +104,9 @@ function Auth() {
             setOtp("");
             setAwaitingOtp(true);
             setResendCooldown(30);
-            toast.info("Your email is not verified yet. We sent a 6-digit code to your email.");
+            toast.info(
+              "Your email is not verified yet. We sent a 6-digit code to your email (check spam too).",
+            );
             return;
           }
           throw error;
@@ -156,7 +158,7 @@ function Auth() {
     try {
       await callSignupOtp({ action: "resend", email: cleanEmail });
       setResendCooldown(30);
-      toast.success(`New verification code sent to ${cleanEmail}`);
+      toast.success(`New verification code sent to ${cleanEmail}. Check your spam folder too.`);
     } catch (error) {
       toast.error((error as Error).message);
     } finally {
@@ -225,6 +227,11 @@ function Auth() {
                 </InputOTPGroup>
               </InputOTP>
             </div>
+
+            <ul className="list-disc space-y-1 rounded-xl border border-border bg-card py-2.5 pl-7 pr-3.5 text-xs text-muted-foreground">
+              <li>Enter the 6-digit OTP sent to {email}.</li>
+              <li>Check your spam or junk folder for the OTP if it is not in your inbox.</li>
+            </ul>
 
             <Button type="submit" className="w-full" disabled={busy || otp.length !== 6}>
               {busy ? "Verifying…" : "Verify & continue"}

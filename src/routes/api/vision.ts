@@ -8,6 +8,7 @@ import { formatContext, retrievePassages, type School } from "@/lib/retrieval.se
 type Incoming = {
   school?: School;
   language?: Language;
+  bookIds?: string[];
   question?: string;
   image?: string; // data URL
 };
@@ -86,7 +87,10 @@ export const Route = createFileRoute("/api/vision")({
             );
           }
 
-          const passages = await retrievePassages(question, "fatwa", school, 8);
+          const bookIds = Array.isArray(body.bookIds)
+            ? body.bookIds.filter((id): id is string => typeof id === "string").slice(0, 5)
+            : [];
+          const passages = await retrievePassages(question, "fatwa", school, 8, bookIds);
           const context = formatContext(passages);
 
           const system = `${systemPrompt("fatwa", school, language)}
@@ -99,7 +103,7 @@ MODE ADDITION: Photo question.
           const stream = await streamVisionAnswer(
             `${system}
 
-${contextBlock(context)}`,
+${contextBlock(context, bookIds.length > 0)}`,
             question,
             image,
           );

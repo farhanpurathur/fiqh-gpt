@@ -61,13 +61,16 @@ MODE: Zakat (Shafi'i school).
 - Structure: **Answer**, **Calculation**, **Rules and evidence** with Arabic quotations, **Practical notes** (hawl / lunar year, eligible recipients, timing), **Sources**.`;
 }
 
-export function contextBlock(context: string): string {
+export function contextBlock(context: string, targetedBooks?: boolean): string {
   if (!context.trim()) {
-    return `REFERENCE PASSAGES: none were found in the uploaded library for this question.
+    return `REFERENCE PASSAGES: none were found in the${targetedBooks ? " selected kithab(s)" : " uploaded library"} for this question.
 Begin your reply with the [[OUTSIDE_BOOKS]] flag line (it is mandatory here).
-Tell the user that no passage from the library covers this, answer generally and cautiously according to Shafi'i fiqh without inventing quotations, and suggest that the administrator upload the relevant kithab.`;
+Tell the user that no passage from the${targetedBooks ? " selected kithab(s)" : " library"} covers this, answer generally and cautiously according to Shafi'i fiqh without inventing quotations, and suggest that the administrator upload or index the relevant kithab.`;
   }
-  return `REFERENCE PASSAGES (cite by number):
+  const prefix = targetedBooks
+    ? "The user explicitly selected specific kithab(s) using @ mention. Answer strictly from these passages:\n\n"
+    : "";
+  return `${prefix}REFERENCE PASSAGES (cite by number):
 
 ${context}`;
 }
