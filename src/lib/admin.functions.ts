@@ -48,7 +48,8 @@ export const uploadBook = createServerFn({ method: "POST" })
     await assertAdmin(context);
 
     const file = data.get("file");
-    if (!(file instanceof File) || file.size === 0) throw new Error("Please choose a file to upload.");
+    if (!(file instanceof File) || file.size === 0)
+      throw new Error("Please choose a file to upload.");
     if (file.size > 25 * 1024 * 1024)
       throw new Error("That file is larger than 25 MB. Please split the book into smaller files.");
 
@@ -86,7 +87,8 @@ export const uploadBook = createServerFn({ method: "POST" })
       : null;
 
     if (cloudResult === null) {
-      statusMessage = `${statusMessage ?? ""} Cloudinary is not configured, so the original file was not archived.`.trim();
+      statusMessage =
+        `${statusMessage ?? ""} Cloudinary is not configured, so the original file was not archived.`.trim();
     } else if (cloudResult.ok) {
       fileUrl = cloudResult.secureUrl;
       filePublicId = cloudResult.publicId;
@@ -152,7 +154,12 @@ export const uploadBook = createServerFn({ method: "POST" })
       if (failed?.error) throw new Error(failed.error.message);
     }
 
-    return { bookId, passages: chunks.length, pages: extracted.pages, ocrNeeded: extracted.ocrNeeded };
+    return {
+      bookId,
+      passages: chunks.length,
+      pages: extracted.pages,
+      ocrNeeded: extracted.ocrNeeded,
+    };
   });
 
 /**
@@ -164,7 +171,7 @@ export const indexNextBatch = createServerFn({ method: "POST" })
   .validator((input: { bookId: string; limit?: number }) => input)
   .handler(async ({ data, context }) => {
     await assertAdmin(context);
-    const limit = Math.min(Math.max(data.limit ?? 200, 1), 250);
+    const limit = Math.min(Math.max(data.limit ?? 100, 1), 250);
 
     const { data: pending, error } = await context.supabase
       .from("book_passages")
@@ -192,10 +199,10 @@ export const indexNextBatch = createServerFn({ method: "POST" })
     let embedded = 0;
 
     try {
-      // Split into 100-item API requests and run them concurrently.
+      // Split into 50-item API requests so free embedding tiers handle large Arabic passages cleanly.
       const slices: Array<{ id: string; content: string }[]> = [];
-      for (let i = 0; i < rows.length; i += 100) {
-        slices.push(rows.slice(i, i + 100));
+      for (let i = 0; i < rows.length; i += 50) {
+        slices.push(rows.slice(i, i + 50));
       }
 
       const sliceVectors = await Promise.all(
@@ -380,7 +387,10 @@ export const addAdminEmail = createServerFn({ method: "POST" })
     if (profile) {
       await supabaseAdmin
         .from("user_roles")
-        .upsert({ user_id: (profile as { id: string }).id, role: "admin" }, { onConflict: "user_id,role" });
+        .upsert(
+          { user_id: (profile as { id: string }).id, role: "admin" },
+          { onConflict: "user_id,role" },
+        );
     }
     return { ok: true };
   });
@@ -488,7 +498,11 @@ export const getApiKeyStatus = createServerFn({ method: "GET" })
           .from("app_settings")
           .select("key, value, updated_at")
           .in("key", keys);
-        for (const r of (data ?? []) as { key: string; value: string | null; updated_at: string }[]) {
+        for (const r of (data ?? []) as {
+          key: string;
+          value: string | null;
+          updated_at: string;
+        }[]) {
           rowMap.set(r.key, r);
         }
       }

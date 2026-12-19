@@ -16,6 +16,7 @@ export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
 export const DEFAULT_CHAT_MODEL = DEFAULT_OPENROUTER_MODEL;
 export const GEMINI_EMBED_MODEL = "gemini-embedding-001";
 export const OPENROUTER_EMBED_MODEL = "google/gemini-embedding-001";
+export const OPENROUTER_FREE_EMBED_MODEL = "nvidia/nemotron-3.5-embed-8b:free";
 export const EMBED_DIMENSIONS = 3072;
 export const MAX_AI_SLOTS = 5;
 
@@ -523,9 +524,106 @@ function retryDelayMs(response: Response, body: string, attempt: number): number
   return 700 * 2 ** attempt + Math.floor(Math.random() * 250);
 }
 
+type EmbedResult = { ok: true; vectors: (number[] | null)[] } | { ok: false; error: AiError };
+
+async function tryOpenRouterEmbedBatch(
+  apiKey: string,
+  model: string,
+  input: string[],
+  dimensions?: number,
+): Promise<EmbedResult> {
+  let lastError = new AiError("OpenRouter embedding failed.", 502);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(`${OPENROUTER_BASE}/embeddings`, {
+        method: "POST",
+        headers: openRouterHeaders(apiKey),
+        body: JSON.stringify({
+          model,
+          input,
+          ...(dimensions ? { dimensions } : {}),
+        }),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as {
+          data?: { index?: number; embedding?: number[] }[];
+        };
+        const ordered = [...(json.data ?? [])].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+        const vectors = input.map((_, idx) => ordered[idx]?.embedding ?? null);
+        if (vectors.some((v) => Array.isArray(v) && v.length === EMBED_DIMENSIONS)) {
+          return { ok: true, vectors };
+        }
+        return {
+          ok: false,
+          error: new AiError("OpenRouter returned unexpected embedding dimensions.", 502),
+        };
+      }
+      const body = await res.text();
+      lastError = friendlyStatus(res.status, body);
+      if ((res.status === 429 || res.status >= 500) && attempt === 0) {
+        await sleep(retryDelayMs(res, body, attempt));
+        continue;
+      }
+      return { ok: false, error: lastError };
+    } catch (err) {
+      lastError = new AiError((err as Error).message, 503);
+      if (attempt === 0) await sleep(400);
+    }
+  }
+  return { ok: false, error: lastError };
+}
+
+async function tryGeminiEmbedBatch(
+  apiKey: string,
+  input: string[],
+  kind: "document" | "query",
+): Promise<EmbedResult> {
+  let lastError = new AiError("Gemini embedding failed.", 502);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(`${GEMINI_BASE}/models/${GEMINI_EMBED_MODEL}:batchEmbedContents`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body: JSON.stringify({
+          requests: input.map((text) => ({
+            model: `models/${GEMINI_EMBED_MODEL}`,
+            content: { parts: [{ text }] },
+            taskType: kind === "query" ? "RETRIEVAL_QUERY" : "RETRIEVAL_DOCUMENT",
+            outputDimensionality: EMBED_DIMENSIONS,
+          })),
+        }),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as { embeddings?: { values?: number[] }[] };
+        return {
+          ok: true,
+          vectors: input.map((_, index) => json.embeddings?.[index]?.values ?? null),
+        };
+      }
+      const body = await res.text();
+      lastError = friendlyStatus(res.status, body);
+      if ((res.status === 429 || res.status >= 500) && attempt === 0) {
+        await sleep(retryDelayMs(res, body, attempt));
+        continue;
+      }
+      return { ok: false, error: lastError };
+    } catch (err) {
+      lastError = new AiError((err as Error).message, 503);
+      if (attempt === 0) await sleep(400);
+    }
+  }
+  return { ok: false, error: lastError };
+}
+
 /**
  * Embeds up to 100 texts in one request, preserving order and failing over across
- * OpenRouter (`google/gemini-embedding-001`) and Gemini (`gemini-embedding-001`) slots.
+ * Slot 1 -> Slot 2 -> ... -> Slot 5:
+ *   Pass 1: Primary embedding (`google/gemini-embedding-001` / `gemini-embedding-001`).
+ *   Pass 2: Free OpenRouter embedding (`nvidia/nemotron-3.5-embed-8b:free`, 3072 dims)
+ *           across OpenRouter slots when no paid embedding slot is available.
  * Always outputs 3072-dimension vectors to match `book_passages.embedding`.
  */
 export async function embedTexts(
@@ -547,83 +645,48 @@ export async function embedTexts(
 
   let lastError: AiError | null = null;
 
+  // Pass 1: Primary embedding across active slots in priority order.
   for (const slot of slots) {
-    if (slot.provider === "openrouter") {
-      for (let attempt = 0; attempt < 2; attempt++) {
-        try {
-          const res = await fetch(`${OPENROUTER_BASE}/embeddings`, {
-            method: "POST",
-            headers: openRouterHeaders(slot.apiKey),
-            body: JSON.stringify({
-              model: OPENROUTER_EMBED_MODEL,
-              input: cleaned,
-            }),
-          });
-          if (res.ok) {
-            const json = (await res.json()) as {
-              data?: { index?: number; embedding?: number[] }[];
-            };
-            const ordered = [...(json.data ?? [])].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
-            const vectors = cleaned.map((_, idx) => ordered[idx]?.embedding ?? null);
-            if (vectors.some((v) => Array.isArray(v) && v.length === EMBED_DIMENSIONS)) {
-              return vectors;
-            }
-            lastError = new AiError("OpenRouter returned unexpected embedding dimensions.", 502);
-            break;
-          }
-          const body = await res.text();
-          lastError = friendlyStatus(res.status, body);
-          if (res.status === 429 || res.status >= 500) {
-            if (attempt === 0) {
-              await sleep(retryDelayMs(res, body, attempt));
-              continue;
-            }
-          }
-          break; // 401/402/403/404 or persistent 429 -> fail over to next slot
-        } catch (err) {
-          lastError = new AiError((err as Error).message, 503);
-          if (attempt === 0) await sleep(400);
-        }
-      }
-      continue;
+    const res =
+      slot.provider === "openrouter"
+        ? await tryOpenRouterEmbedBatch(slot.apiKey, OPENROUTER_EMBED_MODEL, cleaned)
+        : await tryGeminiEmbedBatch(slot.apiKey, cleaned, kind);
+    if (res.ok) return res.vectors;
+    lastError = res.error;
+  }
+
+  // Pass 2: Free OpenRouter embedding fallback across OpenRouter slots in priority order.
+  const openRouterSlots = slots.filter((s) => s.provider === "openrouter");
+  if (openRouterSlots.length > 0) {
+    const subBatches: string[][] = [];
+    for (let i = 0; i < cleaned.length; i += 50) {
+      subBatches.push(cleaned.slice(i, i + 50));
     }
 
-    // Direct Google Gemini batch embeddings
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const res = await fetch(`${GEMINI_BASE}/models/${GEMINI_EMBED_MODEL}:batchEmbedContents`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": slot.apiKey,
-          },
-          body: JSON.stringify({
-            requests: cleaned.map((text) => ({
-              model: `models/${GEMINI_EMBED_MODEL}`,
-              content: { parts: [{ text }] },
-              taskType: kind === "query" ? "RETRIEVAL_QUERY" : "RETRIEVAL_DOCUMENT",
-              outputDimensionality: EMBED_DIMENSIONS,
-            })),
-          }),
-        });
+    const combined: (number[] | null)[] = [];
+    for (const batch of subBatches) {
+      let batchVectors: (number[] | null)[] | null = null;
+      for (const slot of openRouterSlots) {
+        const res = await tryOpenRouterEmbedBatch(
+          slot.apiKey,
+          OPENROUTER_FREE_EMBED_MODEL,
+          batch,
+          EMBED_DIMENSIONS,
+        );
         if (res.ok) {
-          const json = (await res.json()) as { embeddings?: { values?: number[] }[] };
-          return cleaned.map((_, index) => json.embeddings?.[index]?.values ?? null);
+          batchVectors = res.vectors;
+          break;
         }
-        const body = await res.text();
-        lastError = friendlyStatus(res.status, body);
-        if (res.status === 429 || res.status >= 500) {
-          if (attempt === 0) {
-            await sleep(retryDelayMs(res, body, attempt));
-            continue;
-          }
-        }
-        break;
-      } catch (err) {
-        lastError = new AiError((err as Error).message, 503);
-        if (attempt === 0) await sleep(400);
+        lastError = res.error;
       }
+      if (!batchVectors) {
+        combined.length = 0;
+        break;
+      }
+      combined.push(...batchVectors);
     }
+
+    if (combined.length === cleaned.length) return combined;
   }
 
   if (lastError) throw lastError;

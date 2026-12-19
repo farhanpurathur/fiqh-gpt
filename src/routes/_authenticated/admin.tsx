@@ -228,7 +228,7 @@ function BooksPanel() {
       let stalls = 0;
       let finished = false;
       for (let guard = 0; guard < 1000; guard += 1) {
-        const step = await indexBatch({ data: { bookId, limit: 200 } });
+        const step = await indexBatch({ data: { bookId, limit: 100 } });
         setProgress({ done: total - step.remaining, total });
         if (step.done) {
           finished = true;
