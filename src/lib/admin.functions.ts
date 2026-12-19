@@ -199,20 +199,22 @@ export const indexNextBatch = createServerFn({ method: "POST" })
     let embedded = 0;
 
     try {
-      // Split into 50-item API requests so free embedding tiers handle large Arabic passages cleanly.
+      // Run 50-item slices sequentially with a short pause so free embedding tiers do not 429 on bursts.
       const slices: Array<{ id: string; content: string }[]> = [];
       for (let i = 0; i < rows.length; i += 50) {
         slices.push(rows.slice(i, i + 50));
       }
 
-      const sliceVectors = await Promise.all(
-        slices.map((slice) =>
-          embedTexts(
-            slice.map((r) => r.content),
+      const sliceVectors: (number[] | null)[][] = [];
+      for (let s = 0; s < slices.length; s += 1) {
+        if (s > 0) await new Promise((resolve) => setTimeout(resolve, 1200));
+        sliceVectors.push(
+          await embedTexts(
+            slices[s]!.map((r) => r.content),
             "document",
           ),
-        ),
-      );
+        );
+      }
 
       const idsToUpdate: string[] = [];
       const vectorsToUpdate: string[] = [];

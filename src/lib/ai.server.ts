@@ -243,11 +243,13 @@ function friendlyStatus(status: number, body: string): AiError {
         : "The AI API key was rejected. Please check your OpenRouter or Gemini keys in Admin → API keys.",
       status,
     );
-  if (status === 429)
+  if (status === 429) {
+    const reason = detail ? ` (${detail.slice(0, 220)})` : "";
     return new AiError(
-      "All configured AI keys are rate limited right now. Please wait a moment and try again.",
+      `All configured AI keys are rate limited right now. Please wait a moment and try again.${reason}`,
       429,
     );
+  }
   if (status === 402)
     return new AiError(
       "The AI key has insufficient credit. Add another key in Admin → API keys or top up.",

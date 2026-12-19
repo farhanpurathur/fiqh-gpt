@@ -474,3 +474,8 @@
     filter: none;
   }
 }
+
+/* Mask API keys without triggering browser password-manager autofill. */
+.secret-key-input {
+  -webkit-text-security: disc;
+}

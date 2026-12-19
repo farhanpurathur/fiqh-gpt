@@ -742,6 +742,7 @@ function KeySlotCard({
 
   return (
     <form
+      autoComplete="off"
       className="space-y-3 rounded-2xl border border-border p-5"
       onSubmit={async (event) => {
         event.preventDefault();
@@ -807,7 +808,11 @@ function KeySlotCard({
           <Label htmlFor={`label-${row.slot}`}>Label (optional)</Label>
           <Input
             id={`label-${row.slot}`}
+            name={`slot-label-${row.slot}`}
             autoComplete="off"
+            data-1p-ignore="true"
+            data-lpignore="true"
+            data-form-type="other"
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             placeholder={`API Key ${row.slot}`}
@@ -817,7 +822,11 @@ function KeySlotCard({
           <Label htmlFor={`model-${row.slot}`}>Model override (optional)</Label>
           <Input
             id={`model-${row.slot}`}
+            name={`slot-model-${row.slot}`}
             autoComplete="off"
+            data-1p-ignore="true"
+            data-lpignore="true"
+            data-form-type="other"
             value={model}
             onChange={(e) => setModel(e.target.value)}
             placeholder={provider === "openrouter" ? "google/gemini-3.8-flash" : "gemini-2.5-flash"}
@@ -831,8 +840,14 @@ function KeySlotCard({
         </Label>
         <Input
           id={`key-${row.slot}`}
-          type="password"
+          name={`slot-api-key-${row.slot}`}
+          type="text"
+          spellCheck={false}
           autoComplete="off"
+          data-1p-ignore="true"
+          data-lpignore="true"
+          data-form-type="other"
+          className="secret-key-input font-mono"
           value={apiKey}
           onChange={(e) => {
             const val = e.target.value;
