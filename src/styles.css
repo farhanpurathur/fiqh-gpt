@@ -155,8 +155,7 @@
 /* Firefox */
 * {
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in oklch, var(--color-primary) 55%, transparent)
-    transparent;
+  scrollbar-color: color-mix(in oklch, var(--color-primary) 55%, transparent) transparent;
 }
 
 /* WebKit (Chrome, Safari, Edge) */
@@ -271,5 +270,207 @@
   }
   .answer hr {
     border-color: var(--color-border);
+  }
+}
+
+/* ============= Inauguration page motion ============= */
+@keyframes inaug-spin-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes inaug-spin-reverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes inaug-breathe {
+  0%,
+  100% {
+    transform: scale(0.95);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 0.9;
+  }
+}
+
+@keyframes inaug-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes inaug-rise {
+  from {
+    opacity: 0;
+    transform: translateY(20px) scale(0.985);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes inaug-pulse-ring {
+  0% {
+    transform: scale(0.86);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+@keyframes inaug-shimmer {
+  0% {
+    transform: translateX(-140%) skewX(-18deg);
+  }
+  55%,
+  100% {
+    transform: translateX(220%) skewX(-18deg);
+  }
+}
+
+@keyframes inaug-float {
+  0% {
+    transform: translateY(0) translateX(0) scale(0.9);
+    opacity: 0;
+  }
+  18% {
+    opacity: var(--mote-opacity, 0.55);
+  }
+  80% {
+    opacity: var(--mote-opacity, 0.55);
+  }
+  100% {
+    transform: translateY(-130px) translateX(var(--mote-drift, 14px)) scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes inaug-burst-ring {
+  0% {
+    transform: scale(0.35);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(3.4);
+    opacity: 0;
+  }
+}
+
+@keyframes inaug-spark {
+  0% {
+    transform: translate(-50%, -50%) scale(0.4) rotate(0deg);
+    opacity: 1;
+  }
+  70% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(calc(-50% + var(--tx)), calc(-50% + var(--ty))) scale(0) rotate(var(--rot));
+    opacity: 0;
+  }
+}
+
+@keyframes inaug-flash {
+  0% {
+    opacity: 0;
+  }
+  45% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.inaug-spin-slow {
+  animation: inaug-spin-slow 96s linear infinite;
+}
+
+.inaug-spin-reverse {
+  animation: inaug-spin-reverse 132s linear infinite;
+}
+
+.inaug-breathe {
+  animation: inaug-breathe 7s ease-in-out infinite;
+}
+
+.inaug-draw-outer {
+  stroke-dasharray: 220;
+  stroke-dashoffset: 220;
+  animation: inaug-draw 1.4s cubic-bezier(0.22, 1, 0.36, 1) 0.2s forwards;
+}
+
+.inaug-draw-inner {
+  stroke-dasharray: 64;
+  stroke-dashoffset: 64;
+  animation: inaug-draw 1s cubic-bezier(0.22, 1, 0.36, 1) 0.95s forwards;
+}
+
+.inaug-rise {
+  opacity: 0;
+  animation: inaug-rise 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.inaug-pulse-ring {
+  animation: inaug-pulse-ring 3.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.inaug-shimmer {
+  animation: inaug-shimmer 4.2s ease-in-out infinite;
+}
+
+.inaug-mote {
+  animation: inaug-float var(--mote-dur, 9s) ease-in-out var(--mote-delay, 0s) infinite;
+}
+
+.inaug-burst-ring {
+  animation: inaug-burst-ring 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.inaug-spark {
+  animation: inaug-spark 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.inaug-flash {
+  animation: inaug-flash 0.95s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inaug-spin-slow,
+  .inaug-spin-reverse,
+  .inaug-breathe,
+  .inaug-pulse-ring,
+  .inaug-shimmer,
+  .inaug-mote {
+    animation: none;
+  }
+
+  .inaug-draw-outer,
+  .inaug-draw-inner {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+
+  .inaug-rise {
+    animation: none;
+    opacity: 1;
+    transform: none;
+    filter: none;
   }
 }

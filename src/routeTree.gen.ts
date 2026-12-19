@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as CouncilRouteImport } from './routes/council'
+import { Route as InagurationRouteImport } from './routes/inaguration'
 import { Route as LibraryRouteImport } from './routes/library'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedFirmRouteImport } from './routes/_authenticated/firm'
@@ -41,6 +42,11 @@ const AuthRoute = AuthRouteImport.update({
 const CouncilRoute = CouncilRouteImport.update({
   id: '/council',
   path: '/council',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InagurationRoute = InagurationRouteImport.update({
+  id: '/inaguration',
+  path: '/inaguration',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LibraryRoute = LibraryRouteImport.update({
@@ -99,6 +105,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/council': typeof CouncilRoute
+  '/inaguration': typeof InagurationRoute
   '/library': typeof LibraryRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/firm': typeof AuthenticatedFirmRoute
@@ -114,6 +121,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/council': typeof CouncilRoute
+  '/inaguration': typeof InagurationRoute
   '/library': typeof LibraryRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/firm': typeof AuthenticatedFirmRoute
@@ -131,6 +139,7 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
   '/council': typeof CouncilRoute
+  '/inaguration': typeof InagurationRoute
   '/library': typeof LibraryRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
   '/_authenticated/firm': typeof AuthenticatedFirmRoute
@@ -148,6 +157,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/council'
+    | '/inaguration'
     | '/library'
     | '/admin'
     | '/firm'
@@ -163,6 +173,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/council'
+    | '/inaguration'
     | '/library'
     | '/admin'
     | '/firm'
@@ -179,6 +190,7 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/auth'
     | '/council'
+    | '/inaguration'
     | '/library'
     | '/_authenticated/admin'
     | '/_authenticated/firm'
@@ -196,6 +208,7 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   CouncilRoute: typeof CouncilRoute
+  InagurationRoute: typeof InagurationRoute
   LibraryRoute: typeof LibraryRoute
   ApiChatRoute: typeof ApiChatRoute
   ApiClarifyRoute: typeof ApiClarifyRoute
@@ -232,6 +245,13 @@ declare module '@tanstack/react-router' {
       path: '/council'
       fullPath: '/council'
       preLoaderRoute: typeof CouncilRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/inaguration': {
+      id: '/inaguration'
+      path: '/inaguration'
+      fullPath: '/inaguration'
+      preLoaderRoute: typeof InagurationRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/library': {
@@ -329,6 +349,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   CouncilRoute: CouncilRoute,
+  InagurationRoute: InagurationRoute,
   LibraryRoute: LibraryRoute,
   ApiChatRoute: ApiChatRoute,
   ApiClarifyRoute: ApiClarifyRoute,
