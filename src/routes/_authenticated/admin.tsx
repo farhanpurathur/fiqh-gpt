@@ -343,9 +343,7 @@ function BooksPanel() {
           </div>
           {indexing === book.id && progress ? (
             <div className="mt-3 space-y-1">
-              <Progress
-                value={progress.total > 0 ? (progress.done / progress.total) * 100 : 0}
-              />
+              <Progress value={progress.total > 0 ? (progress.done / progress.total) * 100 : 0} />
               <p className="text-xs text-muted-foreground">
                 {progress.done} of {progress.total} passages indexed — keep this page open.
               </p>
@@ -480,7 +478,13 @@ function AdminsPanel() {
       >
         <div className="min-w-[240px] flex-1 space-y-1.5">
           <Label htmlFor="admin-email">Add an administrator</Label>
-          <Input id="admin-email" name="email" type="email" placeholder="you@example.com" required />
+          <Input
+            id="admin-email"
+            name="email"
+            type="email"
+            placeholder="you@example.com"
+            required
+          />
         </div>
         <Button type="submit" variant="outline" size="sm">
           Add
@@ -803,6 +807,7 @@ function KeySlotCard({
           <Label htmlFor={`label-${row.slot}`}>Label (optional)</Label>
           <Input
             id={`label-${row.slot}`}
+            autoComplete="off"
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             placeholder={`API Key ${row.slot}`}
@@ -812,6 +817,7 @@ function KeySlotCard({
           <Label htmlFor={`model-${row.slot}`}>Model override (optional)</Label>
           <Input
             id={`model-${row.slot}`}
+            autoComplete="off"
             value={model}
             onChange={(e) => setModel(e.target.value)}
             placeholder={provider === "openrouter" ? "google/gemini-3.8-flash" : "gemini-2.5-flash"}
@@ -831,15 +837,16 @@ function KeySlotCard({
           onChange={(e) => {
             const val = e.target.value;
             setApiKey(val);
-            if (val.trim().startsWith("sk-or-")) setProvider("openrouter");
-            else if (val.trim().startsWith("AIza")) setProvider("gemini");
+            const trimmed = val.trim();
+            if (trimmed.startsWith("sk-or-")) setProvider("openrouter");
+            else if (trimmed.startsWith("AIza") || trimmed.startsWith("AQ.")) setProvider("gemini");
           }}
           placeholder={
             row.preview
               ? `Leave blank to keep ${row.preview}`
               : provider === "openrouter"
                 ? "sk-or-v1-…"
-                : "AIza…"
+                : "AIza… or AQ.…"
           }
         />
       </div>

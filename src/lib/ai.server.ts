@@ -40,10 +40,13 @@ export function clearAiSettingsCache(): void {
   slotsCache = null;
 }
 
-export function detectProviderFromKey(apiKey: string, fallback: AiProviderKind = "openrouter"): AiProviderKind {
+export function detectProviderFromKey(
+  apiKey: string,
+  fallback: AiProviderKind = "openrouter",
+): AiProviderKind {
   const trimmed = apiKey.trim();
   if (trimmed.startsWith("sk-or-")) return "openrouter";
-  if (trimmed.startsWith("AIza")) return "gemini";
+  if (trimmed.startsWith("AIza") || trimmed.startsWith("AQ.")) return "gemini";
   return fallback;
 }
 
@@ -119,7 +122,12 @@ export async function getAllConfiguredSlots(): Promise<AiSlotConfig[]> {
   const seen = new Set(panelSlots.map((s) => `${s.provider}:${s.apiKey}`));
   const result: AiSlotConfig[] = [...panelSlots];
 
-  const pushEnv = (provider: AiProviderKind, apiKey: string | undefined, model: string | undefined, label: string) => {
+  const pushEnv = (
+    provider: AiProviderKind,
+    apiKey: string | undefined,
+    model: string | undefined,
+    label: string,
+  ) => {
     const clean = apiKey?.trim();
     if (!clean) return;
     const detected = detectProviderFromKey(clean, provider);
@@ -143,10 +151,25 @@ export async function getAllConfiguredSlots(): Promise<AiSlotConfig[]> {
 
   // Numbered env keys if provided, plus standard OPENROUTER_API_KEY / GEMINI_API_KEY
   for (let i = 1; i <= MAX_AI_SLOTS; i += 1) {
-    pushEnv("openrouter", process.env[`OPENROUTER_API_KEY_${i}`], process.env["OPENROUTER_CHAT_MODEL"], `Env OpenRouter ${i}`);
-    pushEnv("gemini", process.env[`GEMINI_API_KEY_${i}`], process.env["GEMINI_CHAT_MODEL"], `Env Gemini ${i}`);
+    pushEnv(
+      "openrouter",
+      process.env[`OPENROUTER_API_KEY_${i}`],
+      process.env["OPENROUTER_CHAT_MODEL"],
+      `Env OpenRouter ${i}`,
+    );
+    pushEnv(
+      "gemini",
+      process.env[`GEMINI_API_KEY_${i}`],
+      process.env["GEMINI_CHAT_MODEL"],
+      `Env Gemini ${i}`,
+    );
   }
-  pushEnv("openrouter", process.env["OPENROUTER_API_KEY"], process.env["OPENROUTER_CHAT_MODEL"], "Env OpenRouter");
+  pushEnv(
+    "openrouter",
+    process.env["OPENROUTER_API_KEY"],
+    process.env["OPENROUTER_CHAT_MODEL"],
+    "Env OpenRouter",
+  );
   pushEnv("gemini", process.env["GEMINI_API_KEY"], process.env["GEMINI_CHAT_MODEL"], "Env Gemini");
 
   slotsCache = { value: result, at: Date.now() };
@@ -200,17 +223,36 @@ async function* sseEvents(response: Response): AsyncGenerator<unknown> {
   }
 }
 
+function extractApiErrorMessage(body: string): string {
+  try {
+    const parsed = JSON.parse(body) as { error?: { message?: string } };
+    if (parsed?.error?.message) return parsed.error.message;
+  } catch {
+    /* ignore */
+  }
+  return body.slice(0, 300);
+}
+
 function friendlyStatus(status: number, body: string): AiError {
+  const detail = extractApiErrorMessage(body);
   if (status === 401 || status === 403)
     return new AiError(
-      "The AI API key was rejected. Please check your OpenRouter or Gemini keys in Admin → API keys.",
+      detail
+        ? `The AI API key was rejected (${status}): ${detail}`
+        : "The AI API key was rejected. Please check your OpenRouter or Gemini keys in Admin → API keys.",
       status,
     );
   if (status === 429)
-    return new AiError("All configured AI keys are rate limited right now. Please wait a moment and try again.", 429);
+    return new AiError(
+      "All configured AI keys are rate limited right now. Please wait a moment and try again.",
+      429,
+    );
   if (status === 402)
-    return new AiError("The AI key has insufficient credit. Add another key in Admin → API keys or top up.", 402);
-  return new AiError(`The AI service returned an error (${status}). ${body.slice(0, 300)}`, status);
+    return new AiError(
+      "The AI key has insufficient credit. Add another key in Admin → API keys or top up.",
+      402,
+    );
+  return new AiError(`The AI service returned an error (${status}). ${detail}`, status);
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -432,7 +474,10 @@ export async function streamAnswer(messages: ChatMessage[]): Promise<ReadableStr
 }
 
 /** Non-streaming completion with automatic failover across all active slots. */
-export async function completeText(messages: ChatMessage[], specificSlot?: number): Promise<string> {
+export async function completeText(
+  messages: ChatMessage[],
+  specificSlot?: number,
+): Promise<string> {
   const all = await getActiveSlots();
   const slots = specificSlot ? all.filter((s) => s.slot === specificSlot) : all;
   if (slots.length === 0) return "";
@@ -443,7 +488,10 @@ export async function completeText(messages: ChatMessage[], specificSlot?: numbe
     const attempt = await trySlotChat(slot, messages, false, chatModelsFor(slot), 2048);
     if ("error" in attempt) {
       lastError = attempt.error;
-      console.error(`Slot ${slot.slot} (${slot.provider}) completeText failed:`, attempt.error.message);
+      console.error(
+        `Slot ${slot.slot} (${slot.provider}) completeText failed:`,
+        attempt.error.message,
+      );
       continue;
     }
     try {
@@ -484,7 +532,8 @@ export async function embedTexts(
   texts: string[],
   kind: "document" | "query" = "document",
 ): Promise<(number[] | null)[]> {
-  if (texts.length > 100) throw new AiError("A maximum of 100 passages can be indexed at once.", 400);
+  if (texts.length > 100)
+    throw new AiError("A maximum of 100 passages can be indexed at once.", 400);
   const cleaned = texts.map((text) => text.replace(/\s+/g, " ").trim().slice(0, 8000));
   if (cleaned.length === 0) return [];
 
@@ -542,21 +591,21 @@ export async function embedTexts(
     // Direct Google Gemini batch embeddings
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const res = await fetch(
-          `${GEMINI_BASE}/models/${GEMINI_EMBED_MODEL}:batchEmbedContents?key=${slot.apiKey}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              requests: cleaned.map((text) => ({
-                model: `models/${GEMINI_EMBED_MODEL}`,
-                content: { parts: [{ text }] },
-                taskType: kind === "query" ? "RETRIEVAL_QUERY" : "RETRIEVAL_DOCUMENT",
-                outputDimensionality: EMBED_DIMENSIONS,
-              })),
-            }),
+        const res = await fetch(`${GEMINI_BASE}/models/${GEMINI_EMBED_MODEL}:batchEmbedContents`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": slot.apiKey,
           },
-        );
+          body: JSON.stringify({
+            requests: cleaned.map((text) => ({
+              model: `models/${GEMINI_EMBED_MODEL}`,
+              content: { parts: [{ text }] },
+              taskType: kind === "query" ? "RETRIEVAL_QUERY" : "RETRIEVAL_DOCUMENT",
+              outputDimensionality: EMBED_DIMENSIONS,
+            })),
+          }),
+        });
         if (res.ok) {
           const json = (await res.json()) as { embeddings?: { values?: number[] }[] };
           return cleaned.map((_, index) => json.embeddings?.[index]?.values ?? null);
@@ -603,10 +652,7 @@ function toBase64(bytes: ArrayBuffer): string {
  * Transcribes spoken audio (16 kHz mono WAV from microphone dictation) using the
  * active OpenRouter or Gemini slots with automatic failover.
  */
-export async function transcribeAudio(
-  bytes: ArrayBuffer,
-  mimeType = "audio/wav",
-): Promise<string> {
+export async function transcribeAudio(bytes: ArrayBuffer, mimeType = "audio/wav"): Promise<string> {
   const slots = await getActiveSlots();
   if (slots.length === 0) {
     throw new AiError("No AI API key is configured for transcription.", 503);
@@ -657,25 +703,25 @@ export async function transcribeAudio(
     // Direct Gemini generateContent with inline audio
     for (const model of audioModelsFor(slot)) {
       try {
-        const res = await fetch(
-          `${GEMINI_BASE}/models/${model}:generateContent?key=${slot.apiKey}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              contents: [
-                {
-                  role: "user",
-                  parts: [
-                    { inline_data: { mime_type: mimeType || "audio/wav", data: base64 } },
-                    { text: prompt },
-                  ],
-                },
-              ],
-              generationConfig: { temperature: 0, maxOutputTokens: 1024 },
-            }),
+        const res = await fetch(`${GEMINI_BASE}/models/${model}:generateContent`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": slot.apiKey,
           },
-        );
+          body: JSON.stringify({
+            contents: [
+              {
+                role: "user",
+                parts: [
+                  { inline_data: { mime_type: mimeType || "audio/wav", data: base64 } },
+                  { text: prompt },
+                ],
+              },
+            ],
+            generationConfig: { temperature: 0, maxOutputTokens: 1024 },
+          }),
+        });
         if (res.ok) {
           const json = (await res.json()) as {
             candidates?: { content?: { parts?: { text?: string }[] } }[];
@@ -704,10 +750,7 @@ export async function transcribeAudio(
  * Reads a scanned document with vision/OCR across configured Gemini or OpenRouter slots.
  * Returns plain text with `[ص N]` page markers, or "" when unavailable.
  */
-export async function transcribeDocument(
-  bytes: ArrayBuffer,
-  mimeType: string,
-): Promise<string> {
+export async function transcribeDocument(bytes: ArrayBuffer, mimeType: string): Promise<string> {
   const slots = await getActiveSlots();
   if (slots.length === 0) return "";
   if (bytes.byteLength > 18 * 1024 * 1024) return "";
@@ -722,25 +765,25 @@ export async function transcribeDocument(
     if (slot.provider === "gemini") {
       const model = slot.model || DEFAULT_GEMINI_MODEL;
       try {
-        const res = await fetch(
-          `${GEMINI_BASE}/models/${model}:generateContent?key=${slot.apiKey}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              contents: [
-                {
-                  role: "user",
-                  parts: [
-                    { inline_data: { mime_type: mimeType || "application/pdf", data: base64 } },
-                    { text: prompt },
-                  ],
-                },
-              ],
-              generationConfig: { temperature: 0, maxOutputTokens: 32768 },
-            }),
+        const res = await fetch(`${GEMINI_BASE}/models/${model}:generateContent`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": slot.apiKey,
           },
-        );
+          body: JSON.stringify({
+            contents: [
+              {
+                role: "user",
+                parts: [
+                  { inline_data: { mime_type: mimeType || "application/pdf", data: base64 } },
+                  { text: prompt },
+                ],
+              },
+            ],
+            generationConfig: { temperature: 0, maxOutputTokens: 32768 },
+          }),
+        });
         if (res.ok) {
           const json = (await res.json()) as {
             candidates?: { content?: { parts?: { text?: string }[] } }[];
@@ -837,7 +880,10 @@ export async function streamVisionAnswer(
         const attempt = await trySlotChat(slot, messages, true, visionModelsFor(slot), 8192);
         if ("error" in attempt) {
           lastError = attempt.error;
-          console.error(`Vision slot ${slot.slot} (${slot.provider}) failed:`, attempt.error.message);
+          console.error(
+            `Vision slot ${slot.slot} (${slot.provider}) failed:`,
+            attempt.error.message,
+          );
           continue;
         }
         try {
