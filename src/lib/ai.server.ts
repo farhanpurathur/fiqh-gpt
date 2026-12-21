@@ -1,11 +1,11 @@
 /**
- * Server-only AI layer with 5 configurable API key slots (OpenRouter or Google Gemini)
- * and automatic failover across slots and models.
+ * Server-only AI layer with dynamic configurable API key slots (OpenRouter or Google Gemini)
+ * and automatic failover across all enabled slots and models.
  *
  * Keys are resolved in priority order:
- *   1. Enabled slots 1..5 configured in Admin -> API keys (`public.app_settings`: `AI_SLOT_1`..`AI_SLOT_5`)
+ *   1. Enabled slots configured in Admin -> API keys (`public.app_settings`: `AI_SLOT_1`, `AI_SLOT_2`, …)
  *   2. Legacy `GEMINI_API_KEY` / `GEMINI_CHAT_MODEL` in `public.app_settings` (if present)
- *   3. Environment secrets (`OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY_1..5`, `GEMINI_API_KEY_1..5`)
+ *   3. Environment secrets (`OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY_1..10`, `GEMINI_API_KEY_1..10`)
  */
 
 const OPENROUTER_BASE = "https://openrouter.ai/api/v1";
@@ -18,12 +18,13 @@ export const GEMINI_EMBED_MODEL = "gemini-embedding-001";
 export const OPENROUTER_EMBED_MODEL = "google/gemini-embedding-001";
 export const OPENROUTER_FREE_EMBED_MODEL = "nvidia/nemotron-3.5-embed-8b:free";
 export const EMBED_DIMENSIONS = 3072;
-export const MAX_AI_SLOTS = 5;
+export const DEFAULT_AI_SLOTS = 5;
+export const MAX_AI_SLOTS = 100;
 
 export type AiProviderKind = "openrouter" | "gemini";
 
 export type AiSlotConfig = {
-  slot: number; // 1..5, or >5 for env fallbacks
+  slot: number; // 1..MAX_AI_SLOTS for panel slots, or next unused number for env fallbacks
   provider: AiProviderKind;
   apiKey: string;
   model: string;
@@ -79,7 +80,7 @@ function parseSlotJson(slot: number, raw: string | null): AiSlotConfig | null {
   }
 }
 
-/** Reads all configured slots (panel 1..5 + environment fallbacks). */
+/** Reads all configured slots (all saved panel slots + environment fallbacks). */
 export async function getAllConfiguredSlots(): Promise<AiSlotConfig[]> {
   if (slotsCache && Date.now() - slotsCache.at < 30_000) return slotsCache.value;
 
@@ -90,31 +91,32 @@ export async function getAllConfiguredSlots(): Promise<AiSlotConfig[]> {
   try {
     if (process.env["SUPABASE_URL"] && process.env["SUPABASE_SERVICE_ROLE_KEY"]) {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const keys = [
-        "AI_SLOT_1",
-        "AI_SLOT_2",
-        "AI_SLOT_3",
-        "AI_SLOT_4",
-        "AI_SLOT_5",
-        "GEMINI_API_KEY",
-        "GEMINI_CHAT_MODEL",
-      ];
-      const { data } = await supabaseAdmin
-        .from("app_settings")
-        .select("key, value")
-        .in("key", keys);
+      const [slotRes, legacyRes] = await Promise.all([
+        supabaseAdmin.from("app_settings").select("key, value").like("key", "AI_SLOT_%"),
+        supabaseAdmin
+          .from("app_settings")
+          .select("key, value")
+          .in("key", ["GEMINI_API_KEY", "GEMINI_CHAT_MODEL"]),
+      ]);
 
-      const map = new Map(
-        ((data ?? []) as { key: string; value: string | null }[]).map((r) => [r.key, r.value]),
-      );
-
-      for (let i = 1; i <= MAX_AI_SLOTS; i += 1) {
-        const parsed = parseSlotJson(i, map.get(`AI_SLOT_${i}`) ?? null);
+      for (const row of (slotRes.data ?? []) as { key: string; value: string | null }[]) {
+        const match = row.key.match(/^AI_SLOT_(\d+)$/);
+        if (!match) continue;
+        const slot = Number(match[1]);
+        if (!Number.isInteger(slot) || slot < 1 || slot > MAX_AI_SLOTS) continue;
+        const parsed = parseSlotJson(slot, row.value);
         if (parsed) panelSlots.push(parsed);
       }
+      panelSlots.sort((a, b) => a.slot - b.slot);
 
-      legacyGeminiKey = map.get("GEMINI_API_KEY")?.trim() || null;
-      legacyGeminiModel = map.get("GEMINI_CHAT_MODEL")?.trim() || null;
+      const legacyMap = new Map(
+        ((legacyRes.data ?? []) as { key: string; value: string | null }[]).map((r) => [
+          r.key,
+          r.value,
+        ]),
+      );
+      legacyGeminiKey = legacyMap.get("GEMINI_API_KEY")?.trim() || null;
+      legacyGeminiModel = legacyMap.get("GEMINI_CHAT_MODEL")?.trim() || null;
     }
   } catch (error) {
     console.error("Could not read AI settings from the database", error);
@@ -122,6 +124,13 @@ export async function getAllConfiguredSlots(): Promise<AiSlotConfig[]> {
 
   const seen = new Set(panelSlots.map((s) => `${s.provider}:${s.apiKey}`));
   const result: AiSlotConfig[] = [...panelSlots];
+  const usedSlots = new Set(result.map((s) => s.slot));
+  const nextEnvSlot = () => {
+    let n = 1;
+    while (usedSlots.has(n)) n += 1;
+    usedSlots.add(n);
+    return n;
+  };
 
   const pushEnv = (
     provider: AiProviderKind,
@@ -136,7 +145,7 @@ export async function getAllConfiguredSlots(): Promise<AiSlotConfig[]> {
     if (seen.has(id)) return;
     seen.add(id);
     result.push({
-      slot: result.length + 1,
+      slot: nextEnvSlot(),
       provider: detected,
       apiKey: clean,
       model: model?.trim() ?? "",
@@ -151,7 +160,7 @@ export async function getAllConfiguredSlots(): Promise<AiSlotConfig[]> {
   }
 
   // Numbered env keys if provided, plus standard OPENROUTER_API_KEY / GEMINI_API_KEY
-  for (let i = 1; i <= MAX_AI_SLOTS; i += 1) {
+  for (let i = 1; i <= 10; i += 1) {
     pushEnv(
       "openrouter",
       process.env[`OPENROUTER_API_KEY_${i}`],

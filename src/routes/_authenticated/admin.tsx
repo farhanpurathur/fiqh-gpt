@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, RefreshCw, Trash2, Upload } from "lucide-react";
+import { Loader2, Plus, RefreshCw, Trash2, Upload } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -628,6 +628,7 @@ function KeysPanel() {
   const test = useServerFn(testApiKey);
   const queryClient = useQueryClient();
   const [testingSlot, setTestingSlot] = useState<number | "all" | null>(null);
+  const [extraSlots, setExtraSlots] = useState<number[]>([]);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["admin-keys"],
@@ -642,26 +643,68 @@ function KeysPanel() {
       </p>
     );
 
+  const serverSlots = data ?? [];
+  const serverSlotSet = new Set(serverSlots.map((r) => r.slot));
+  const pendingExtras = extraSlots
+    .filter((slot) => !serverSlotSet.has(slot))
+    .map((slot) => ({
+      slot,
+      provider: "openrouter" as const,
+      label: `API Key ${slot}`,
+      model: "",
+      enabled: true,
+      configured: false,
+      source: "none" as const,
+      preview: null,
+    }));
+  const allSlots = [...serverSlots, ...pendingExtras].sort((a, b) => a.slot - b.slot);
+
+  function addSlot() {
+    const maxSlot = allSlots.reduce((max, item) => Math.max(max, item.slot), 0);
+    const nextSlot = maxSlot + 1;
+    if (nextSlot > 100) {
+      toast.error("Maximum of 100 API key slots reached.");
+      return;
+    }
+    setExtraSlots((prev) => (prev.includes(nextSlot) ? prev : [...prev, nextSlot]));
+    toast.success(`Slot ${nextSlot} added. Paste your API key and press Save.`);
+  }
+
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">
-        Configure up to 5 OpenRouter or Google Gemini API keys in priority order. If Slot 1 runs out
-        of quota, errors out, or goes down, FiqhGPT automatically fails over to Slot 2, 3, 4, and 5
-        for chat, embeddings, vision, and voice dictation.
-      </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <p className="max-w-2xl text-sm text-muted-foreground">
+          Add as many OpenRouter or Google Gemini API keys as you need in priority order. If Slot 1
+          runs out of quota, errors out, or goes down, FiqhGPT automatically fails over through
+          every enabled slot (Slot 1 → Slot 2 → Slot 3 → …) for chat, embeddings, vision, and voice
+          dictation.
+        </p>
+        <Button type="button" size="sm" onClick={addSlot} className="shrink-0 gap-1.5">
+          <Plus className="size-4" />
+          Add API key
+        </Button>
+      </div>
 
-      {(data ?? []).map((row) => (
+      {allSlots.map((row) => (
         <KeySlotCard
           key={row.slot}
           row={row}
+          isExtra={extraSlots.includes(row.slot) && row.source === "none"}
           testing={testingSlot === row.slot}
           onSave={async (payload) => {
             await save({ data: payload });
+            setExtraSlots((prev) => prev.filter((s) => s !== row.slot));
             await queryClient.invalidateQueries({ queryKey: ["admin-keys"] });
             toast.success(`Slot ${row.slot} saved.`);
           }}
           onClear={async () => {
+            if (row.source === "none") {
+              setExtraSlots((prev) => prev.filter((s) => s !== row.slot));
+              toast.success(`Slot ${row.slot} removed.`);
+              return;
+            }
             await clear({ data: { slot: row.slot } });
+            setExtraSlots((prev) => prev.filter((s) => s !== row.slot));
             await queryClient.invalidateQueries({ queryKey: ["admin-keys"] });
             toast.success(`Slot ${row.slot} removed.`);
           }}
@@ -680,32 +723,39 @@ function KeysPanel() {
         />
       ))}
 
-      <Button
-        type="button"
-        variant="outline"
-        disabled={testingSlot !== null}
-        onClick={async () => {
-          setTestingSlot("all");
-          try {
-            const result = await test({ data: {} });
-            if (result.ok) toast.success(result.message);
-            else toast.error(result.message);
-          } catch (err) {
-            toast.error((err as Error).message);
-          } finally {
-            setTestingSlot(null);
-          }
-        }}
-      >
-        {testingSlot === "all" ? <Loader2 className="size-4 animate-spin" /> : null}
-        Test failover chain
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" onClick={addSlot} className="gap-1.5">
+          <Plus className="size-4" />
+          Add API key
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={testingSlot !== null}
+          onClick={async () => {
+            setTestingSlot("all");
+            try {
+              const result = await test({ data: {} });
+              if (result.ok) toast.success(result.message);
+              else toast.error(result.message);
+            } catch (err) {
+              toast.error((err as Error).message);
+            } finally {
+              setTestingSlot(null);
+            }
+          }}
+        >
+          {testingSlot === "all" ? <Loader2 className="size-4 animate-spin" /> : null}
+          Test failover chain
+        </Button>
+      </div>
     </div>
   );
 }
 
 function KeySlotCard({
   row,
+  isExtra,
   testing,
   onSave,
   onClear,
@@ -721,6 +771,7 @@ function KeySlotCard({
     source: "panel" | "environment" | "none";
     preview: string | null;
   };
+  isExtra?: boolean;
   testing: boolean;
   onSave: (payload: {
     slot: number;
@@ -892,6 +943,21 @@ function KeySlotCard({
               Remove
             </Button>
           </>
+        ) : isExtra ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={async () => {
+              try {
+                await onClear();
+              } catch (err) {
+                toast.error((err as Error).message);
+              }
+            }}
+          >
+            Remove
+          </Button>
         ) : null}
       </div>
     </form>

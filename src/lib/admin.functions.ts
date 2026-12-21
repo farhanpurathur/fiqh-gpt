@@ -492,28 +492,32 @@ function maskKey(value: string | null): string | null {
   return `${value.slice(0, 7)}••••${value.slice(-4)}`;
 }
 
-/** Returns the 5 configurable AI API key slots (OpenRouter / Gemini) with masked keys. */
+/** Returns all configurable AI API key slots (OpenRouter / Gemini) with masked keys. */
 export const getApiKeyStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<ApiSlotView[]> => {
     await assertAdmin(context);
-    const { MAX_AI_SLOTS, detectProviderFromKey } = await import("@/lib/ai.server");
+    const { DEFAULT_AI_SLOTS, MAX_AI_SLOTS, detectProviderFromKey } =
+      await import("@/lib/ai.server");
 
-    const rowMap = new Map<string, { value: string | null; updated_at: string }>();
+    const rowMap = new Map<number, { value: string | null; updated_at: string }>();
     try {
       if (process.env["SUPABASE_SERVICE_ROLE_KEY"]) {
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        const keys = Array.from({ length: MAX_AI_SLOTS }, (_, i) => `AI_SLOT_${i + 1}`);
         const { data } = await supabaseAdmin
           .from("app_settings")
           .select("key, value, updated_at")
-          .in("key", keys);
+          .like("key", "AI_SLOT_%");
         for (const r of (data ?? []) as {
           key: string;
           value: string | null;
           updated_at: string;
         }[]) {
-          rowMap.set(r.key, r);
+          const match = r.key.match(/^AI_SLOT_(\d+)$/);
+          if (!match) continue;
+          const slot = Number(match[1]);
+          if (!Number.isInteger(slot) || slot < 1 || slot > MAX_AI_SLOTS) continue;
+          rowMap.set(slot, r);
         }
       }
     } catch (err) {
@@ -536,9 +540,14 @@ export const getApiKeyStatus = createServerFn({ method: "GET" })
       });
     }
 
+    const slotNumbers = new Set<number>();
+    for (let slot = 1; slot <= DEFAULT_AI_SLOTS; slot += 1) slotNumbers.add(slot);
+    for (const savedSlot of rowMap.keys()) slotNumbers.add(savedSlot);
+    const orderedSlots = [...slotNumbers].sort((a, b) => a - b);
+
     const slots: ApiSlotView[] = [];
-    for (let slot = 1; slot <= MAX_AI_SLOTS; slot += 1) {
-      const row = rowMap.get(`AI_SLOT_${slot}`);
+    for (const slot of orderedSlots) {
+      const row = rowMap.get(slot);
       if (row?.value) {
         try {
           const parsed = JSON.parse(row.value) as {
@@ -586,7 +595,7 @@ export const getApiKeyStatus = createServerFn({ method: "GET" })
       } else {
         slots.push({
           slot,
-          provider: slot === 1 ? "openrouter" : "gemini",
+          provider: "openrouter",
           label: `API Key ${slot}`,
           model: "",
           enabled: true,
@@ -614,9 +623,11 @@ export const saveApiKey = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     await assertAdmin(context);
+    const { MAX_AI_SLOTS, detectProviderFromKey, clearAiSettingsCache } =
+      await import("@/lib/ai.server");
     const slot = Number(data.slot);
-    if (!Number.isInteger(slot) || slot < 1 || slot > 5) {
-      throw new Error("Slot must be between 1 and 5.");
+    if (!Number.isInteger(slot) || slot < 1 || slot > MAX_AI_SLOTS) {
+      throw new Error(`Slot must be between 1 and ${MAX_AI_SLOTS}.`);
     }
     if (!process.env["SUPABASE_SERVICE_ROLE_KEY"]) {
       throw new Error(
@@ -625,7 +636,6 @@ export const saveApiKey = createServerFn({ method: "POST" })
     }
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { detectProviderFromKey, clearAiSettingsCache } = await import("@/lib/ai.server");
 
     const { data: existingRow } = await supabaseAdmin
       .from("app_settings")
@@ -680,13 +690,13 @@ export const clearApiKey = createServerFn({ method: "POST" })
   .validator((input: { slot: number }) => input)
   .handler(async ({ data, context }) => {
     await assertAdmin(context);
+    const { MAX_AI_SLOTS, clearAiSettingsCache } = await import("@/lib/ai.server");
     const slot = Number(data.slot);
-    if (!Number.isInteger(slot) || slot < 1 || slot > 5) {
-      throw new Error("Slot must be between 1 and 5.");
+    if (!Number.isInteger(slot) || slot < 1 || slot > MAX_AI_SLOTS) {
+      throw new Error(`Slot must be between 1 and ${MAX_AI_SLOTS}.`);
     }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     await supabaseAdmin.from("app_settings").delete().eq("key", `AI_SLOT_${slot}`);
-    const { clearAiSettingsCache } = await import("@/lib/ai.server");
     clearAiSettingsCache();
     return { ok: true };
   });
